@@ -60,11 +60,11 @@ export default function AdminDashboard() {
     .sort((a, b) => b.total - a.total)
   const maxRanking = Math.max(...ranking.map((item) => item.total), 1)
   const volumes = new Map<string, number>()
-  pedidos.forEach((doc) =>
-    doc.itens.forEach((item) =>
-      volumes.set(item.codigo, (volumes.get(item.codigo) ?? 0) + item.quantidade),
-    ),
-  )
+  pedidos.forEach((doc) => {
+    doc.itens.forEach((item) => {
+      volumes.set(item.codigo, (volumes.get(item.codigo) ?? 0) + item.quantidade)
+    })
+  })
   const maisVendidos = [...volumes.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
