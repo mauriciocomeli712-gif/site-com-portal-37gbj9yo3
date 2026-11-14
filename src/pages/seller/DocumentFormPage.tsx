@@ -1,0 +1,524 @@
+import { useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  BadgePercent,
+  CheckCircle2,
+  PackagePlus,
+  Search,
+  Trash2,
+} from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { moeda, normaliza } from '@/lib/format'
+import { useDadosVendedor } from '@/store/SolarStore'
+import type { ItemDocumento, TipoDocumento } from '@/types'
+
+export default function DocumentFormPage({
+  tipo = 'orcamento',
+}: {
+  tipo?: Extract<TipoDocumento, 'orcamento' | 'bonificacao'>
+}) {
+  const dados = useDadosVendedor()
+  const navigate = useNavigate()
+  const [clienteId, setClienteId] = useState('')
+  const [tabela, setTabela] = useState<1 | 2 | 3>(2)
+  const [condicaoId, setCondicaoId] = useState(dados.condicoes[0]?.id ?? '')
+  const [busca, setBusca] = useState('')
+  const [itens, setItens] = useState<ItemDocumento[]>([])
+  const [descontoGeral, setDescontoGeral] = useState(0)
+  const [acrescimoGeral, setAcrescimoGeral] = useState(0)
+  const [observacoes, setObservacoes] = useState('')
+  const [justificativa, setJustificativa] = useState('')
+  const [mensagem, setMensagem] = useState('')
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const bonificacao = tipo === 'bonificacao'
+  const sugestoes = useMemo(() => {
+    const termo = normaliza(busca)
+    if (termo.length < 2) return []
+    return dados.produtos
+      .filter(
+        (produto) =>
+          normaliza(`${produto.codigo} ${produto.descricao}`).includes(termo) &&
+          !itens.some((item) => item.codigo === produto.codigo),
+      )
+      .slice(0, 8)
+  }, [busca, dados.produtos, itens])
+
+  const adicionar = (codigo: string) => {
+    const produto = dados.produtos.find((item) => item.codigo === codigo)
+    if (!produto) return
+    const precoTabela = produto.precos[tabela]
+    const precoNegociado = bonificacao ? 0 : precoTabela
+    setItens((atual) => [
+      ...atual,
+      {
+        codigo: produto.codigo,
+        descricao: produto.descricao,
+        grupoFilho: produto.grupoFilho,
+        quantidade: produto.multiploVenda,
+        precoTabela,
+        precoNegociado,
+        descontoItem: bonificacao ? 100 : 0,
+        total: precoNegociado * produto.multiploVenda,
+      },
+    ])
+    setBusca('')
+  }
+
+  const atualizarItem = (codigo: string, alteracao: Partial<ItemDocumento>) =>
+    setItens((atuais) =>
+      atuais.map((item) => {
+        if (item.codigo !== codigo) return item
+        const proximo = { ...item, ...alteracao }
+        proximo.total = Math.round(proximo.quantidade * proximo.precoNegociado * 100) / 100
+        proximo.descontoItem =
+          proximo.precoTabela > 0
+            ? Math.max(0, (1 - proximo.precoNegociado / proximo.precoTabela) * 100)
+            : 0
+        return proximo
+      }),
+    )
+
+  const validarQuantidade = (codigo: string) => {
+    const produto = dados.produtos.find((item) => item.codigo === codigo)
+    const item = itens.find((valor) => valor.codigo === codigo)
+    if (!produto || !item) return
+    const multiplo = produto.multiploVenda
+    const ajustada = Math.max(multiplo, Math.ceil(item.quantidade / multiplo) * multiplo)
+    if (ajustada !== item.quantidade) {
+      atualizarItem(codigo, { quantidade: ajustada })
+      setMensagem(
+        `A quantidade de ${produto.codigo} foi ajustada para ${ajustada}, respeitando o múltiplo ${multiplo}.`,
+      )
+    }
+  }
+
+  const trocarTabela = (nova: 1 | 2 | 3) => {
+    setTabela(nova)
+    setItens((atuais) =>
+      atuais.map((item) => {
+        const produto = dados.produtos.find((valor) => valor.codigo === item.codigo)!
+        const precoTabela = produto.precos[nova]
+        const precoNegociado = bonificacao ? 0 : precoTabela
+        return {
+          ...item,
+          precoTabela,
+          precoNegociado,
+          descontoItem: bonificacao ? 100 : 0,
+          total: precoNegociado * item.quantidade,
+        }
+      }),
+    )
+  }
+
+  const subtotal = itens.reduce((soma, item) => soma + item.total, 0)
+  const total = Math.max(0, subtotal - descontoGeral + acrescimoGeral)
+  const abaixoPiso = itens.filter(
+    (item) =>
+      item.precoNegociado <
+      item.precoTabela * (1 - dados.configuracaoComercial.pisoNegociacaoPercentual / 100),
+  )
+  const valorBonificado = bonificacao
+    ? itens.reduce((soma, item) => soma + item.precoTabela * item.quantidade, 0)
+    : 0
+
+  const salvar = () => {
+    setErro('')
+    setMensagem('')
+    if (!clienteId) return setErro('Selecione um cliente da sua carteira.')
+    if (!itens.length) return setErro('Adicione ao menos um produto ao documento.')
+    if (!condicaoId) return setErro('Selecione a condição de pagamento.')
+    if ((abaixoPiso.length > 0 || bonificacao) && justificativa.trim().length < 10)
+      return setErro(
+        bonificacao
+          ? 'A justificativa da bonificação é obrigatória e deve ser detalhada.'
+          : 'O preço está abaixo do piso. Informe uma justificativa com pelo menos 10 caracteres.',
+      )
+    if (bonificacao && valorBonificado > dados.configuracaoComercial.limiteBonificacao)
+      return setErro(
+        `O valor bonificado ${moeda(valorBonificado)} ultrapassa o limite de ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`,
+      )
+    setSalvando(true)
+    try {
+      const documento = dados.criarDocumento({
+        tipo,
+        status: 'rascunho',
+        clienteId,
+        vendedorId: dados.vendedor!.id,
+        tabelaPreco: tabela,
+        condicaoPagamentoId: condicaoId,
+        itens,
+        subtotal,
+        descontoGeral: bonificacao ? 0 : descontoGeral,
+        acrescimoGeral: bonificacao ? 0 : acrescimoGeral,
+        total: bonificacao ? 0 : total,
+        observacoes,
+        justificativa: justificativa || undefined,
+        origemBonificacao: bonificacao ? 'Bonificação comercial' : undefined,
+      })
+      navigate(`/vendedor/documentos/${documento.id}`, {
+        state: {
+          sucesso: `${documento.numero} criado. O log de notificação foi registrado e o e-mail do gestor foi preparado.`,
+        },
+      })
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível emitir o documento.')
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-[1400px]">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest text-accent">
+            Emissão comercial
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-brand sm:text-3xl">
+            {bonificacao ? 'Nova bonificação' : 'Novo orçamento'}
+          </h1>
+          <p className="mt-2 text-sm text-slate-500">
+            {bonificacao
+              ? `Limite por documento: ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`
+              : 'Monte o documento com preços, negociação e condição de pagamento.'}
+          </p>
+        </div>
+      </div>
+      {(erro || mensagem) && (
+        <div
+          role={erro ? 'alert' : 'status'}
+          className={`mt-5 rounded-lg border px-4 py-3 text-sm ${erro ? 'border-red-200 bg-red-50 text-red-700' : 'border-blue-200 bg-blue-50 text-blue-700'}`}
+        >
+          {erro || mensagem}
+        </div>
+      )}
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_340px]">
+        <div className="space-y-6">
+          <section className="surface p-5">
+            <h2 className="font-bold text-brand">1. Cliente e condições</h2>
+            <div className="mt-4 grid gap-4 md:grid-cols-3">
+              <label className="text-sm font-semibold">
+                Cliente da carteira
+                <select
+                  value={clienteId}
+                  onChange={(e) => setClienteId(e.target.value)}
+                  className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
+                >
+                  <option value="">Selecione...</option>
+                  {dados.clientes.map((cliente) => (
+                    <option key={cliente.codigo} value={cliente.codigo}>
+                      {cliente.codigo} — {cliente.fantasia}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-semibold">
+                Tabela de preço
+                <select
+                  value={tabela}
+                  onChange={(e) => trocarTabela(Number(e.target.value) as 1 | 2 | 3)}
+                  className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
+                >
+                  {dados.tabelas.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-semibold">
+                Condição de pagamento
+                <select
+                  value={condicaoId}
+                  onChange={(e) => setCondicaoId(e.target.value)}
+                  className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
+                >
+                  <option value="">Selecione...</option>
+                  {dados.condicoes.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </section>
+          <section className="surface p-5">
+            <h2 className="font-bold text-brand">2. Produtos</h2>
+            <div className="relative mt-4">
+              <Search className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
+              <input
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                placeholder="Busque por código ou descrição para adicionar"
+                className="h-11 w-full rounded-lg border pl-10 pr-3"
+              />
+              {sugestoes.length > 0 && (
+                <div className="absolute inset-x-0 top-12 z-20 overflow-hidden rounded-lg border bg-white shadow-xl">
+                  {sugestoes.map((produto) => (
+                    <button
+                      key={produto.codigo}
+                      onClick={() => adicionar(produto.codigo)}
+                      className="flex w-full items-center gap-3 border-b px-4 py-3 text-left hover:bg-slate-50"
+                    >
+                      <img
+                        src={produto.imagem}
+                        alt=""
+                        className="h-10 w-10 rounded border object-contain"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <strong className="block text-xs text-brand">{produto.codigo}</strong>
+                        <span className="block truncate text-sm">{produto.descricao}</span>
+                      </span>
+                      <span className="font-bold tabular text-brand">
+                        {moeda(produto.precos[tabela])}
+                      </span>
+                      <PackagePlus className="h-4 w-4 text-accent" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full min-w-[800px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-3 py-3">Produto</th>
+                    <th className="px-3 py-3">Quantidade</th>
+                    <th className="px-3 py-3 text-right">Preço tabela</th>
+                    {!bonificacao && <th className="px-3 py-3 text-right">Negociação %</th>}
+                    <th className="px-3 py-3 text-right">
+                      Preço {bonificacao ? 'bonificado' : 'negociado'}
+                    </th>
+                    <th className="px-3 py-3 text-right">Total</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {itens.map((item) => {
+                    const produto = dados.produtos.find((valor) => valor.codigo === item.codigo)!
+                    const critico =
+                      item.precoNegociado <
+                      item.precoTabela *
+                        (1 - dados.configuracaoComercial.pisoNegociacaoPercentual / 100)
+                    return (
+                      <tr
+                        key={item.codigo}
+                        className={`border-t ${critico && !bonificacao ? 'bg-red-50' : ''}`}
+                      >
+                        <td className="px-3 py-3">
+                          <strong className="text-xs text-brand">{item.codigo}</strong>
+                          <p className="max-w-xs text-xs">{item.descricao}</p>
+                          <span className="text-[10px] text-slate-400">
+                            Múltiplo {produto.multiploVenda}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3">
+                          <input
+                            type="number"
+                            min={produto.multiploVenda}
+                            step={produto.multiploVenda}
+                            value={item.quantidade}
+                            onChange={(e) =>
+                              atualizarItem(item.codigo, {
+                                quantidade: Math.max(0, Number(e.target.value)),
+                              })
+                            }
+                            onBlur={() => validarQuantidade(item.codigo)}
+                            className="h-10 w-24 rounded-lg border px-2 text-right"
+                          />
+                        </td>
+                        <td className="px-3 py-3 text-right font-semibold tabular">
+                          {moeda(item.precoTabela)}
+                        </td>
+                        {!bonificacao && (
+                          <td className="px-3 py-3 text-right">
+                            <input
+                              type="number"
+                              min="-100"
+                              max="100"
+                              step="0.1"
+                              value={item.descontoItem.toFixed(2)}
+                              onChange={(e) => {
+                                const perc = Number(e.target.value)
+                                atualizarItem(item.codigo, {
+                                  precoNegociado: Math.max(0, item.precoTabela * (1 - perc / 100)),
+                                })
+                              }}
+                              className="h-10 w-24 rounded-lg border px-2 text-right"
+                            />
+                          </td>
+                        )}
+                        <td className="px-3 py-3 text-right">
+                          <input
+                            disabled={bonificacao}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={item.precoNegociado}
+                            onChange={(e) =>
+                              atualizarItem(item.codigo, {
+                                precoNegociado: Math.max(0, Number(e.target.value)),
+                              })
+                            }
+                            className="h-10 w-28 rounded-lg border px-2 text-right disabled:bg-slate-100"
+                          />
+                          {critico && !bonificacao && (
+                            <span className="mt-1 block text-[10px] font-bold text-red-600">
+                              Abaixo do piso
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-right font-bold tabular">
+                          {moeda(item.total)}
+                        </td>
+                        <td className="px-2">
+                          <button
+                            onClick={() =>
+                              setItens((atuais) =>
+                                atuais.filter((valor) => valor.codigo !== item.codigo),
+                              )
+                            }
+                            aria-label={`Remover ${item.codigo}`}
+                            className="text-red-500"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              {!itens.length && (
+                <div className="py-10 text-center text-sm text-slate-400">
+                  Busque e adicione produtos ao documento.
+                </div>
+              )}
+            </div>
+          </section>
+          <section className="surface p-5">
+            <h2 className="font-bold text-brand">3. Negociação e observações</h2>
+            {!bonificacao && (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-semibold">
+                  Desconto geral (R$)
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={descontoGeral}
+                    onChange={(e) => setDescontoGeral(Math.max(0, Number(e.target.value)))}
+                    className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                  />
+                </label>
+                <label className="text-sm font-semibold">
+                  Acréscimo geral (R$)
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={acrescimoGeral}
+                    onChange={(e) => setAcrescimoGeral(Math.max(0, Number(e.target.value)))}
+                    className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                  />
+                </label>
+              </div>
+            )}
+            <label className="mt-4 block text-sm font-semibold">
+              Observações
+              <textarea
+                value={observacoes}
+                onChange={(e) => setObservacoes(e.target.value)}
+                rows={3}
+                className="mt-2 w-full rounded-lg border p-3 font-normal"
+              />
+            </label>
+            {(bonificacao || abaixoPiso.length > 0) && (
+              <label className="mt-4 block text-sm font-semibold text-amber-800">
+                Justificativa obrigatória
+                <textarea
+                  value={justificativa}
+                  onChange={(e) => setJustificativa(e.target.value)}
+                  rows={3}
+                  placeholder={
+                    bonificacao
+                      ? 'Descreva o motivo e a origem da bonificação'
+                      : 'Explique a negociação abaixo do piso'
+                  }
+                  className="mt-2 w-full rounded-lg border border-amber-300 bg-amber-50 p-3 font-normal"
+                />
+              </label>
+            )}
+          </section>
+        </div>
+        <aside className="h-fit space-y-4 xl:sticky xl:top-20">
+          <section className="surface p-5">
+            <h2 className="font-bold text-brand">Resumo</h2>
+            <div className="mt-5 space-y-3 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Itens</span>
+                <strong>{itens.length}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Subtotal</span>
+                <strong>{moeda(bonificacao ? valorBonificado : subtotal)}</strong>
+              </div>
+              {!bonificacao && (
+                <>
+                  <div className="flex justify-between text-red-600">
+                    <span>Desconto geral</span>
+                    <strong>- {moeda(descontoGeral)}</strong>
+                  </div>
+                  <div className="flex justify-between text-green-700">
+                    <span>Acréscimo</span>
+                    <strong>+ {moeda(acrescimoGeral)}</strong>
+                  </div>
+                </>
+              )}
+              <div className="border-t pt-4">
+                <div className="flex items-end justify-between">
+                  <span className="font-semibold">{bonificacao ? 'Valor concedido' : 'Total'}</span>
+                  <strong className="text-2xl tabular text-brand">
+                    {moeda(bonificacao ? valorBonificado : total)}
+                  </strong>
+                </div>
+              </div>
+            </div>
+            {bonificacao && (
+              <div
+                className={`mt-4 rounded-lg p-3 text-xs ${valorBonificado > dados.configuracaoComercial.limiteBonificacao ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}
+              >
+                <div className="flex items-center gap-2">
+                  {valorBonificado > dados.configuracaoComercial.limiteBonificacao ? (
+                    <AlertTriangle className="h-4 w-4" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}{' '}
+                  Limite disponível: {moeda(dados.configuracaoComercial.limiteBonificacao)}
+                </div>
+              </div>
+            )}
+            <button
+              disabled={salvando}
+              onClick={salvar}
+              className="btn-accent mt-5 w-full rounded-lg py-3 font-bold disabled:opacity-50"
+            >
+              {salvando ? 'Emitindo...' : bonificacao ? 'Emitir bonificação' : 'Salvar orçamento'}
+            </button>
+            <p className="mt-3 text-center text-[11px] leading-4 text-slate-400">
+              A emissão registra a notificação e prepara um e-mail para o gestor.
+            </p>
+          </section>
+          {abaixoPiso.length > 0 && !bonificacao && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-800">
+              <AlertTriangle className="mb-2 h-5 w-5" />
+              <strong>{abaixoPiso.length} item(ns) abaixo do piso.</strong>
+              <br />É necessário justificar antes da emissão.
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  )
+}

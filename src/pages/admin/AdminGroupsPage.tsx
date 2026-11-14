@@ -1,0 +1,200 @@
+import { useState } from 'react'
+import { AlertTriangle, Pencil, Plus, Save, Trash2 } from 'lucide-react'
+import { AdminPage } from '@/components/AdminPage'
+import { id, percentual } from '@/lib/format'
+import { useSolar } from '@/store/SolarStore'
+import type { GrupoFilho } from '@/types'
+
+export default function AdminGroupsPage() {
+  const { banco, atualizarBanco } = useSolar()
+  const pais = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai)))
+  const [edicao, setEdicao] = useState<GrupoFilho | null>(null)
+  const novo = (pai = pais[0] ?? '') =>
+    setEdicao({
+      id: id('gf'),
+      nome: '',
+      grupoPai: pai,
+      percentualComissao: null,
+      ordemExibicao: banco.gruposFilhos.filter((item) => item.grupoPai === pai).length + 1,
+      ativo: true,
+    })
+  const salvar = () => {
+    if (!edicao?.nome.trim() || !edicao.grupoPai.trim())
+      return alert('Informe Grupo Pai e nome do Grupo Filho.')
+    atualizarBanco((rascunho) => {
+      const indice = rascunho.gruposFilhos.findIndex((item) => item.id === edicao.id)
+      if (indice >= 0) rascunho.gruposFilhos[indice] = edicao
+      else rascunho.gruposFilhos.push(edicao)
+    })
+    setEdicao(null)
+  }
+  const excluir = (grupo: GrupoFilho) => {
+    if (banco.produtos.some((p) => p.grupoFilho === grupo.nome))
+      return alert(
+        'O grupo possui produtos vinculados e não pode ser excluído. Desative-o ou mova os produtos.',
+      )
+    if (!window.confirm(`Excluir o grupo ${grupo.nome}?`)) return
+    atualizarBanco((rascunho) => {
+      rascunho.gruposFilhos = rascunho.gruposFilhos.filter((item) => item.id !== grupo.id)
+    })
+  }
+  return (
+    <AdminPage
+      titulo="Grupos de produtos"
+      subtitulo="Hierarquia exata de dois níveis. Os percentuais do Grupo Filho alimentam o motor de comissão."
+      acao={
+        <button
+          onClick={() => novo()}
+          className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold"
+        >
+          <Plus className="h-4 w-4" />
+          Novo Grupo Filho
+        </button>
+      }
+    >
+      <div className="grid gap-5 lg:grid-cols-3">
+        {pais.map((pai) => (
+          <section key={pai} className="surface overflow-hidden">
+            <header className="brand-primary flex items-center justify-between p-4 text-white">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                  Grupo Pai
+                </p>
+                <h2 className="mt-1 font-bold">{pai}</h2>
+              </div>
+              <button
+                onClick={() => novo(pai)}
+                className="grid h-9 w-9 place-items-center rounded-lg bg-white/10"
+                aria-label={`Adicionar filho a ${pai}`}
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </header>
+            <div className="divide-y">
+              {banco.gruposFilhos
+                .filter((item) => item.grupoPai === pai)
+                .sort((a, b) => a.ordemExibicao - b.ordemExibicao)
+                .map((grupo) => (
+                  <article key={grupo.id} className="p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-brand">{grupo.nome}</p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          Ordem {grupo.ordemExibicao} · {grupo.ativo ? 'Ativo' : 'Inativo'}
+                        </p>
+                      </div>
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => setEdicao(grupo)}
+                          className="rounded border p-2 text-brand"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => excluir(grupo)}
+                          className="rounded border p-2 text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    {grupo.percentualComissao === null || grupo.percentualComissao === 0 ? (
+                      <div className="mt-3 flex items-center gap-2 rounded-lg bg-yellow-50 px-3 py-2 text-xs font-bold text-yellow-800">
+                        <AlertTriangle className="h-4 w-4" />
+                        Comissão não definida
+                      </div>
+                    ) : (
+                      <div className="mt-3 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-700">
+                        Comissão: <strong>{percentual(grupo.percentualComissao)}</strong>
+                      </div>
+                    )}
+                  </article>
+                ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      {edicao && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4">
+          <div className="w-full max-w-lg rounded-lg bg-white p-6">
+            <h2 className="text-xl font-bold text-brand">Editar Grupo Filho</h2>
+            <div className="mt-5 space-y-4">
+              <label className="block text-sm font-semibold">
+                Grupo Pai
+                <input
+                  list="pais-grupos"
+                  value={edicao.grupoPai}
+                  onChange={(e) => setEdicao({ ...edicao, grupoPai: e.target.value })}
+                  className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                />
+                <datalist id="pais-grupos">
+                  {pais.map((pai) => (
+                    <option key={pai} value={pai} />
+                  ))}
+                </datalist>
+              </label>
+              <label className="block text-sm font-semibold">
+                Nome do Grupo Filho
+                <input
+                  value={edicao.nome}
+                  onChange={(e) => setEdicao({ ...edicao, nome: e.target.value.toUpperCase() })}
+                  className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-4">
+                <label className="text-sm font-semibold">
+                  Comissão (%)
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={edicao.percentualComissao ?? ''}
+                    onChange={(e) =>
+                      setEdicao({
+                        ...edicao,
+                        percentualComissao: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                    className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                  />
+                </label>
+                <label className="text-sm font-semibold">
+                  Ordem
+                  <input
+                    type="number"
+                    min="1"
+                    value={edicao.ordemExibicao}
+                    onChange={(e) =>
+                      setEdicao({ ...edicao, ordemExibicao: Number(e.target.value) })
+                    }
+                    className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                  />
+                </label>
+              </div>
+              <label className="flex gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={edicao.ativo}
+                  onChange={(e) => setEdicao({ ...edicao, ativo: e.target.checked })}
+                />
+                Grupo ativo
+              </label>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <button onClick={() => setEdicao(null)} className="rounded-lg border px-4 py-2">
+                Cancelar
+              </button>
+              <button
+                onClick={salvar}
+                className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2 font-bold"
+              >
+                <Save className="h-4 w-4" />
+                Salvar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AdminPage>
+  )
+}

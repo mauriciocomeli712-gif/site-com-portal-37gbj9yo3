@@ -1,0 +1,294 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { ChevronRight, Filter, MessageCircle, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ProductCard } from '@/components/ProductCard'
+import { normaliza, slug } from '@/lib/format'
+import { linkWhatsapp, useSolar } from '@/store/SolarStore'
+
+export default function CategoryPage() {
+  const { banco } = useSolar()
+  const { grupoPai = 'todos', grupoFilho } = useParams()
+  const [parametros, setParametros] = useSearchParams()
+  const [busca, setBusca] = useState(parametros.get('busca') ?? '')
+  const [marcas, setMarcas] = useState<string[]>([])
+  const [filhos, setFilhos] = useState<string[]>([])
+  const [ordem, setOrdem] = useState('az')
+  const [pagina, setPagina] = useState(1)
+  const [filtrosMobile, setFiltrosMobile] = useState(false)
+  const porPagina = 24
+
+  const grupoNome =
+    grupoPai === 'todos'
+      ? 'Catálogo completo'
+      : (banco.gruposFilhos.find((item) => slug(item.grupoPai) === grupoPai)?.grupoPai ?? grupoPai)
+  const filhoNome = grupoFilho
+    ? banco.gruposFilhos.find((item) => slug(item.nome) === grupoFilho)?.nome
+    : undefined
+  const base = banco.produtos.filter(
+    (produto) =>
+      produto.ativo &&
+      (grupoPai === 'todos' || slug(produto.grupoPai) === grupoPai) &&
+      (!grupoFilho || slug(produto.grupoFilho) === grupoFilho),
+  )
+  const opcoesMarcas = Array.from(new Set(base.map((produto) => produto.marca))).sort()
+  const opcoesFilhos = Array.from(new Set(base.map((produto) => produto.grupoFilho))).sort()
+
+  const filtrados = useMemo(() => {
+    const termo = normaliza(busca)
+    const lista = base.filter(
+      (produto) =>
+        (!termo ||
+          normaliza(`${produto.codigo} ${produto.descricao} ${produto.marca}`).includes(termo)) &&
+        (!marcas.length || marcas.includes(produto.marca)) &&
+        (!filhos.length || filhos.includes(produto.grupoFilho)),
+    )
+    return lista.sort((a, b) =>
+      ordem === 'za'
+        ? b.descricao.localeCompare(a.descricao)
+        : ordem === 'novos'
+          ? b.criadoEm.localeCompare(a.criadoEm)
+          : a.descricao.localeCompare(b.descricao),
+    )
+  }, [base, busca, marcas, filhos, ordem])
+
+  useEffect(() => {
+    setPagina(1)
+  }, [busca, marcas, filhos, ordem, grupoPai, grupoFilho])
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / porPagina))
+  const exibidos = filtrados.slice((pagina - 1) * porPagina, pagina * porPagina)
+
+  const alternar = (valor: string, lista: string[], definir: (valor: string[]) => void) =>
+    definir(lista.includes(valor) ? lista.filter((item) => item !== valor) : [...lista, valor])
+  const limpar = () => {
+    setBusca('')
+    setMarcas([])
+    setFilhos([])
+    setParametros({})
+  }
+  const painelFiltros = (
+    <div className="space-y-7">
+      <div>
+        <h3 className="mb-3 text-sm font-bold text-brand">Marca</h3>
+        <div className="max-h-56 space-y-2 overflow-auto">
+          {opcoesMarcas.map((marca) => (
+            <label key={marca} className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={marcas.includes(marca)}
+                onChange={() => alternar(marca, marcas, setMarcas)}
+                className="h-4 w-4 accent-[var(--brand-accent)]"
+              />
+              {marca}
+              <span className="ml-auto text-xs text-slate-400">
+                {base.filter((item) => item.marca === marca).length}
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+      {!grupoFilho && (
+        <div>
+          <h3 className="mb-3 text-sm font-bold text-brand">Grupo Filho</h3>
+          <div className="space-y-2">
+            {opcoesFilhos.map((filho) => (
+              <label key={filho} className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={filhos.includes(filho)}
+                  onChange={() => alternar(filho, filhos, setFilhos)}
+                  className="h-4 w-4 accent-[var(--brand-accent)]"
+                />
+                {filho}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    <div className="mx-auto max-w-[1480px] px-4 py-8 lg:px-8">
+      <nav className="mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <Link to="/" className="hover:text-accent">
+          Início
+        </Link>
+        <ChevronRight className="h-3 w-3" />
+        <span>{grupoNome}</span>
+        {filhoNome && (
+          <>
+            <ChevronRight className="h-3 w-3" />
+            <span>{filhoNome}</span>
+          </>
+        )}
+      </nav>
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-accent">
+            Catálogo institucional
+          </p>
+          <h1 className="mt-1 text-3xl font-bold text-brand">{filhoNome ?? grupoNome}</h1>
+          <p className="mt-2 text-sm text-slate-500">
+            {filtrados.length}{' '}
+            {filtrados.length === 1 ? 'produto encontrado' : 'produtos encontrados'}
+          </p>
+        </div>
+        <Link
+          to="/solicitar-orcamento"
+          className="btn-accent rounded-lg px-5 py-3 text-sm font-bold"
+        >
+          Solicitar orçamento
+        </Link>
+      </div>
+      <div className="grid gap-7 lg:grid-cols-[240px_1fr]">
+        <aside className="surface hidden h-fit p-5 lg:block">
+          <div className="mb-5 flex items-center gap-2 border-b pb-4 font-bold text-brand">
+            <SlidersHorizontal className="h-4 w-4" />
+            Filtros
+          </div>
+          {painelFiltros}
+        </aside>
+        <div>
+          <div className="surface mb-5 flex flex-col gap-3 p-3 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={busca}
+                onChange={(evento) => {
+                  setBusca(evento.target.value)
+                  if (evento.target.value) setParametros({ busca: evento.target.value })
+                  else setParametros({})
+                }}
+                placeholder="Buscar nesta categoria"
+                className="h-11 w-full rounded-lg border border-slate-200 pl-10 pr-3 text-sm"
+              />
+            </div>
+            <button
+              onClick={() => setFiltrosMobile(true)}
+              className="flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold lg:hidden"
+            >
+              <Filter className="h-4 w-4" />
+              Filtros
+            </button>
+            <select
+              value={ordem}
+              onChange={(evento) => setOrdem(evento.target.value)}
+              aria-label="Ordenar produtos"
+              className="h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm"
+            >
+              <option value="az">Nome A–Z</option>
+              <option value="za">Nome Z–A</option>
+              <option value="novos">Mais novos</option>
+            </select>
+          </div>
+          {(busca || marcas.length > 0 || filhos.length > 0) && (
+            <div className="mb-5 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500">Filtros ativos:</span>
+              {busca && (
+                <span className="rounded-full bg-slate-200 px-3 py-1 text-xs">Busca: {busca}</span>
+              )}
+              {marcas.map((item) => (
+                <button
+                  key={item}
+                  onClick={() => alternar(item, marcas, setMarcas)}
+                  className="flex items-center gap-1 rounded-full bg-slate-200 px-3 py-1 text-xs"
+                >
+                  {item}
+                  <X className="h-3 w-3" />
+                </button>
+              ))}
+              {filhos.map((item) => (
+                <button
+                  key={item}
+                  onClick={() => alternar(item, filhos, setFilhos)}
+                  className="flex items-center gap-1 rounded-full bg-slate-200 px-3 py-1 text-xs"
+                >
+                  {item}
+                  <X className="h-3 w-3" />
+                </button>
+              ))}
+              <button onClick={limpar} className="text-xs font-bold text-accent">
+                Limpar tudo
+              </button>
+            </div>
+          )}
+          {exibidos.length ? (
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              {exibidos.map((produto, indice) => (
+                <ProductCard
+                  key={produto.codigo}
+                  produto={produto}
+                  indice={indice}
+                  oferta={produto.precoOferta !== undefined}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="surface py-16 text-center">
+              <Search className="mx-auto h-10 w-10 text-slate-300" />
+              <h2 className="mt-4 text-lg font-bold text-brand">Nenhum produto encontrado</h2>
+              <p className="mt-2 text-sm text-slate-500">
+                Ajuste os filtros ou fale com nossa equipe para localizar o item.
+              </p>
+              <div className="mt-5 flex justify-center gap-3">
+                <button
+                  onClick={limpar}
+                  className="rounded-lg border px-4 py-2 text-sm font-semibold"
+                >
+                  Limpar filtros
+                </button>
+                <a
+                  href={linkWhatsapp(
+                    banco.configuracoes.whatsapp,
+                    'Olá! Não encontrei o produto que procuro no catálogo.',
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp
+                </a>
+              </div>
+            </div>
+          )}
+          {totalPaginas > 1 && (
+            <div className="mt-8 flex justify-center gap-2">
+              {Array.from({ length: totalPaginas }, (_, indice) => indice + 1).map((numero) => (
+                <button
+                  key={numero}
+                  onClick={() => {
+                    setPagina(numero)
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }}
+                  className={`h-10 w-10 rounded-lg text-sm font-bold ${pagina === numero ? 'brand-primary text-white' : 'border bg-white'}`}
+                >
+                  {numero}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {filtrosMobile && (
+        <div className="fixed inset-0 z-50 bg-slate-950/40 lg:hidden">
+          <div className="absolute inset-y-0 right-0 w-[85%] max-w-sm overflow-y-auto bg-white p-5">
+            <div className="mb-6 flex items-center justify-between">
+              <h2 className="font-bold text-brand">Filtros do catálogo</h2>
+              <button onClick={() => setFiltrosMobile(false)} aria-label="Fechar filtros">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {painelFiltros}
+            <button
+              onClick={() => setFiltrosMobile(false)}
+              className="btn-accent mt-8 w-full rounded-lg py-3 font-bold"
+            >
+              Ver {filtrados.length} produtos
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

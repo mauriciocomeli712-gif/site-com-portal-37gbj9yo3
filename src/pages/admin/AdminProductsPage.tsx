@@ -1,0 +1,496 @@
+import { useRef, useState } from 'react'
+import { Download, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { AdminPage } from '@/components/AdminPage'
+import { downloadTexto, escapaCsv, id, normaliza, paraNumeroCsv } from '@/lib/format'
+import { useSolar } from '@/store/SolarStore'
+import type { Produto, Unidade } from '@/types'
+
+const CABECALHO =
+  'codigo;descricao;observacao;marca;custo;unidade;multiploVenda;pesoUnitario;refFornecedor;precoOferta;grupoPai;grupoFilho'
+const vazio: Produto = {
+  codigo: '',
+  descricao: '',
+  observacao: '',
+  marca: '',
+  custo: 0,
+  unidade: 'UN',
+  multiploVenda: 1,
+  pesoUnitario: 0,
+  refFornecedor: '',
+  grupoPai: '',
+  grupoFilho: '',
+  imagem: '',
+  ativo: true,
+  criadoEm: '',
+}
+interface Relatorio {
+  criados: number
+  atualizados: number
+  erros: Array<{ linha: number; motivo: string }>
+  preview: Array<Record<string, string>>
+  arquivo: string
+}
+
+export default function AdminProductsPage() {
+  const { banco, atualizarBanco } = useSolar()
+  const [busca, setBusca] = useState('')
+  const [modal, setModal] = useState(false)
+  const [produto, setProduto] = useState<Produto>(vazio)
+  const [relatorio, setRelatorio] = useState<Relatorio | null>(null)
+  const arquivoRef = useRef<HTMLInputElement>(null)
+  const produtos = banco.produtos
+    .filter((item) =>
+      normaliza(`${item.codigo} ${item.descricao} ${item.marca}`).includes(normaliza(busca)),
+    )
+    .slice(0, 100)
+  const abrirNovo = () => {
+    setProduto({
+      ...vazio,
+      criadoEm: new Date().toISOString(),
+      imagem: 'https://img.usecurling.com/p/640/640?q=construction%20material&color=gray',
+    })
+    setModal(true)
+  }
+  const salvar = () => {
+    if (
+      !produto.codigo.trim() ||
+      !produto.descricao.trim() ||
+      !produto.marca.trim() ||
+      produto.custo <= 0 ||
+      !produto.grupoPai ||
+      !produto.grupoFilho
+    )
+      return alert('Preencha código, descrição, marca, custo e grupos.')
+    atualizarBanco((rascunho) => {
+      const indice = rascunho.produtos.findIndex((item) => item.codigo === produto.codigo)
+      if (indice >= 0) rascunho.produtos[indice] = produto
+      else rascunho.produtos.unshift(produto)
+    })
+    setModal(false)
+  }
+  const excluir = (codigo: string) => {
+    if (!window.confirm(`Excluir definitivamente o produto ${codigo}?`)) return
+    atualizarBanco((rascunho) => {
+      rascunho.produtos = rascunho.produtos.filter((item) => item.codigo !== codigo)
+    })
+  }
+  const exportar = () => {
+    const linhas = banco.produtos.map((p) =>
+      [
+        p.codigo,
+        p.descricao,
+        p.observacao,
+        p.marca,
+        p.custo.toFixed(2).replace('.', ','),
+        p.unidade,
+        p.multiploVenda,
+        p.pesoUnitario.toFixed(2).replace('.', ','),
+        p.refFornecedor,
+        p.precoOferta?.toFixed(2).replace('.', ',') ?? '',
+        p.grupoPai,
+        p.grupoFilho,
+      ]
+        .map(escapaCsv)
+        .join(';'),
+    )
+    downloadTexto(
+      `\uFEFF${[CABECALHO, ...linhas].join('\n')}`,
+      'catalogo-solar.csv',
+      'text/csv;charset=utf-8',
+    )
+  }
+  const importar = async (arquivo: File) => {
+    if (!arquivo.name.toLowerCase().endsWith('.csv')) {
+      setRelatorio({
+        criados: 0,
+        atualizados: 0,
+        erros: [
+          {
+            linha: 0,
+            motivo:
+              'Formato não suportado neste navegador. Salve a planilha como CSV UTF-8 separado por ponto e vírgula.',
+          },
+        ],
+        preview: [],
+        arquivo: arquivo.name,
+      })
+      return
+    }
+    const texto = (await arquivo.text()).replace(/^\uFEFF/, '')
+    const linhas = texto.split(/\r?\n/).filter((linha) => linha.trim())
+    const cabecalho = linhas.shift()?.trim() ?? ''
+    if (cabecalho !== CABECALHO) {
+      setRelatorio({
+        criados: 0,
+        atualizados: 0,
+        erros: [{ linha: 1, motivo: `Cabeçalho inválido. Use exatamente: ${CABECALHO}` }],
+        preview: [],
+        arquivo: arquivo.name,
+      })
+      return
+    }
+    const campos = CABECALHO.split(';')
+    const validos: Produto[] = []
+    const erros: Relatorio['erros'] = []
+    const preview: Relatorio['preview'] = []
+    let criados = 0
+    let atualizados = 0
+    linhas.forEach((linha, indice) => {
+      const valores = linha.split(';').map((valor) => valor.trim())
+      const obj = Object.fromEntries(campos.map((campo, i) => [campo, valores[i] ?? '']))
+      if (preview.length < 5) preview.push(obj)
+      const faltantes = [
+        'codigo',
+        'descricao',
+        'marca',
+        'custo',
+        'unidade',
+        'grupoPai',
+        'grupoFilho',
+      ].filter((campo) => !obj[campo])
+      const custo = paraNumeroCsv(obj.custo)
+      const multiplo = paraNumeroCsv(obj.multiploVenda)
+      const peso = paraNumeroCsv(obj.pesoUnitario)
+      const oferta = obj.precoOferta ? paraNumeroCsv(obj.precoOferta) : undefined
+      if (
+        faltantes.length ||
+        !Number.isFinite(custo) ||
+        custo <= 0 ||
+        !Number.isFinite(multiplo) ||
+        multiplo <= 0 ||
+        !Number.isFinite(peso) ||
+        (oferta !== undefined && !Number.isFinite(oferta))
+      ) {
+        erros.push({
+          linha: indice + 2,
+          motivo: faltantes.length
+            ? `Campos obrigatórios ausentes: ${faltantes.join(', ')}`
+            : 'Valor numérico inválido em custo, múltiplo, peso ou oferta.',
+        })
+        return
+      }
+      const existente = banco.produtos.find((item) => item.codigo === obj.codigo)
+      if (existente) atualizados += 1
+      else criados += 1
+      validos.push({
+        codigo: obj.codigo,
+        descricao: obj.descricao,
+        observacao: obj.observacao,
+        marca: obj.marca,
+        custo,
+        unidade: obj.unidade as Unidade,
+        multiploVenda: multiplo,
+        pesoUnitario: peso,
+        refFornecedor: obj.refFornecedor,
+        precoOferta: oferta,
+        grupoPai: obj.grupoPai,
+        grupoFilho: obj.grupoFilho,
+        imagem:
+          existente?.imagem ??
+          `https://img.usecurling.com/p/640/640?q=construction%20material&color=gray`,
+        ativo: existente?.ativo ?? true,
+        criadoEm: existente?.criadoEm ?? new Date().toISOString(),
+      })
+    })
+    atualizarBanco((rascunho) => {
+      validos.forEach((item) => {
+        const indice = rascunho.produtos.findIndex(
+          (produtoBanco) => produtoBanco.codigo === item.codigo,
+        )
+        if (indice >= 0) rascunho.produtos[indice] = item
+        else rascunho.produtos.unshift(item)
+      })
+    })
+    setRelatorio({ criados, atualizados, erros, preview, arquivo: arquivo.name })
+    if (arquivoRef.current) arquivoRef.current.value = ''
+  }
+  return (
+    <AdminPage
+      titulo="Produtos"
+      subtitulo="CRUD completo, custos administrativos e conciliação por código via CSV canônico."
+      acao={
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={exportar}
+            className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
+          >
+            <Download className="h-4 w-4" />
+            Exportar CSV
+          </button>
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand">
+            <Upload className="h-4 w-4" />
+            Importar CSV
+            <input
+              ref={arquivoRef}
+              type="file"
+              accept=".csv,.xls,.xlsx"
+              className="sr-only"
+              onChange={(e) => e.target.files?.[0] && importar(e.target.files[0])}
+            />
+          </label>
+          <button
+            onClick={abrirNovo}
+            className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold"
+          >
+            <Plus className="h-4 w-4" />
+            Novo produto
+          </button>
+        </div>
+      }
+    >
+      {relatorio && (
+        <section className="mb-5 rounded-lg border bg-white p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h2 className="flex items-center gap-2 font-bold text-brand">
+                <FileSpreadsheet className="h-5 w-5 text-accent" />
+                Relatório de importação
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">{relatorio.arquivo}</p>
+            </div>
+            <button onClick={() => setRelatorio(null)} className="text-xs font-bold text-slate-500">
+              Fechar
+            </button>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg bg-green-50 p-4">
+              <strong className="text-2xl text-green-700">{relatorio.criados}</strong>
+              <p className="text-xs text-green-700">criados</p>
+            </div>
+            <div className="rounded-lg bg-blue-50 p-4">
+              <strong className="text-2xl text-blue-700">{relatorio.atualizados}</strong>
+              <p className="text-xs text-blue-700">atualizados</p>
+            </div>
+            <div className="rounded-lg bg-red-50 p-4">
+              <strong className="text-2xl text-red-700">{relatorio.erros.length}</strong>
+              <p className="text-xs text-red-700">erros</p>
+            </div>
+          </div>
+          {relatorio.preview.length > 0 && (
+            <div className="mt-4 overflow-x-auto">
+              <p className="mb-2 text-xs font-bold uppercase text-slate-500">Prévia lida</p>
+              <table className="w-full min-w-[700px] text-xs">
+                <thead>
+                  <tr className="bg-slate-50">
+                    {Object.keys(relatorio.preview[0])
+                      .slice(0, 6)
+                      .map((campo) => (
+                        <th key={campo} className="px-3 py-2 text-left">
+                          {campo}
+                        </th>
+                      ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {relatorio.preview.map((linha, indice) => (
+                    <tr key={indice} className="border-t">
+                      {Object.values(linha)
+                        .slice(0, 6)
+                        .map((valor, i) => (
+                          <td key={i} className="max-w-48 truncate px-3 py-2">
+                            {valor}
+                          </td>
+                        ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {relatorio.erros.length > 0 && (
+            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4">
+              <p className="text-xs font-bold uppercase text-red-700">Linhas rejeitadas</p>
+              {relatorio.erros.map((erro) => (
+                <p key={`${erro.linha}-${erro.motivo}`} className="mt-2 text-xs text-red-700">
+                  Linha {erro.linha || '—'}: {erro.motivo}
+                </p>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      <section className="surface overflow-hidden">
+        <div className="border-b p-4">
+          <div className="relative max-w-lg">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Código, descrição ou marca"
+              className="h-11 w-full rounded-lg border pl-10 pr-3 text-sm"
+            />
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1050px] text-left text-sm">
+            <thead className="sticky top-16 bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Produto</th>
+                <th className="px-4 py-3">Marca</th>
+                <th className="px-4 py-3">Grupo</th>
+                <th className="px-4 py-3 text-right">Custo</th>
+                <th className="px-4 py-3">Unidade</th>
+                <th className="px-4 py-3">Situação</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody>
+              {produtos.map((item) => (
+                <tr key={item.codigo} className="border-t hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={item.imagem}
+                        alt=""
+                        className="h-11 w-11 rounded border object-contain"
+                      />
+                      <div>
+                        <strong className="text-brand">{item.codigo}</strong>
+                        <p className="max-w-md text-xs">{item.descricao}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">{item.marca}</td>
+                  <td className="px-4 py-3">
+                    <p>{item.grupoPai}</p>
+                    <p className="text-xs text-slate-400">{item.grupoFilho}</p>
+                  </td>
+                  <td className="px-4 py-3 text-right font-bold tabular">
+                    {item.custo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                  </td>
+                  <td className="px-4 py-3">
+                    {item.unidade} · múlt. {item.multiploVenda}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2 py-1 text-xs font-bold ${item.ativo ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-500'}`}
+                    >
+                      {item.ativo ? 'Ativo' : 'Inativo'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        onClick={() => {
+                          setProduto(item)
+                          setModal(true)
+                        }}
+                        aria-label={`Editar ${item.codigo}`}
+                        className="rounded border p-2 text-brand"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => excluir(item.codigo)}
+                        aria-label={`Excluir ${item.codigo}`}
+                        className="rounded border p-2 text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {modal && (
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4">
+          <div className="w-full max-w-3xl rounded-lg bg-white p-6 shadow-2xl">
+            <div className="flex justify-between">
+              <h2 className="text-xl font-bold text-brand">
+                {banco.produtos.some((item) => item.codigo === produto.codigo)
+                  ? 'Editar produto'
+                  : 'Novo produto'}
+              </h2>
+              <button onClick={() => setModal(false)}>✕</button>
+            </div>
+            <div className="mt-5 grid max-h-[65vh] gap-4 overflow-y-auto pr-2 sm:grid-cols-2">
+              {[
+                ['Código', 'codigo'],
+                ['Descrição', 'descricao'],
+                ['Marca', 'marca'],
+                ['Referência fornecedor', 'refFornecedor'],
+                ['Grupo Pai', 'grupoPai'],
+                ['Grupo Filho', 'grupoFilho'],
+                ['Imagem (URL)', 'imagem'],
+              ].map(([rotulo, campo]) => (
+                <label
+                  key={campo}
+                  className={`text-sm font-semibold ${campo === 'descricao' || campo === 'imagem' ? 'sm:col-span-2' : ''}`}
+                >
+                  {rotulo}
+                  <input
+                    value={String(produto[campo as keyof Produto] ?? '')}
+                    onChange={(e) => setProduto({ ...produto, [campo]: e.target.value })}
+                    className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                  />
+                </label>
+              ))}
+              {[
+                ['Custo', 'custo'],
+                ['Múltiplo de venda', 'multiploVenda'],
+                ['Peso unitário', 'pesoUnitario'],
+                ['Preço oferta (opcional)', 'precoOferta'],
+              ].map(([rotulo, campo]) => (
+                <label key={campo} className="text-sm font-semibold">
+                  {rotulo}
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={(produto[campo as keyof Produto] as number) ?? ''}
+                    onChange={(e) =>
+                      setProduto({
+                        ...produto,
+                        [campo]: e.target.value === '' ? undefined : Number(e.target.value),
+                      })
+                    }
+                    className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                  />
+                </label>
+              ))}
+              <label className="text-sm font-semibold">
+                Unidade
+                <select
+                  value={produto.unidade}
+                  onChange={(e) => setProduto({ ...produto, unidade: e.target.value as Unidade })}
+                  className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
+                >
+                  {['UN', 'PC', 'CX', 'PCT', 'MT', 'KG', 'M2'].map((u) => (
+                    <option key={u}>{u}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-end gap-2 pb-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={produto.ativo}
+                  onChange={(e) => setProduto({ ...produto, ativo: e.target.checked })}
+                />
+                Produto ativo
+              </label>
+              <label className="sm:col-span-2 text-sm font-semibold">
+                Observação
+                <textarea
+                  value={produto.observacao}
+                  onChange={(e) => setProduto({ ...produto, observacao: e.target.value })}
+                  rows={3}
+                  className="mt-2 w-full rounded-lg border p-3 font-normal"
+                />
+              </label>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <button onClick={() => setModal(false)} className="rounded-lg border px-4 py-2">
+                Cancelar
+              </button>
+              <button onClick={salvar} className="btn-accent rounded-lg px-5 py-2 font-bold">
+                Salvar produto
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AdminPage>
+  )
+}

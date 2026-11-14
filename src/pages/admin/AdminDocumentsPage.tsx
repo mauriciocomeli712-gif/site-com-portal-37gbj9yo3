@@ -1,0 +1,169 @@
+import { useMemo, useState } from 'react'
+import { Download, Eye, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AdminPage } from '@/components/AdminPage'
+import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
+import { dataBR, downloadTexto, escapaCsv, moeda, normaliza } from '@/lib/format'
+import { useSolar } from '@/store/SolarStore'
+import type { StatusDocumento, TipoDocumento } from '@/types'
+
+export default function AdminDocumentsPage() {
+  const { banco } = useSolar()
+  const [busca, setBusca] = useState('')
+  const [tipo, setTipo] = useState<'todos' | TipoDocumento>('todos')
+  const [status, setStatus] = useState<'todos' | StatusDocumento>('todos')
+  const [vendedor, setVendedor] = useState('')
+  const documentos = useMemo(
+    () =>
+      banco.documentos.filter((doc) => {
+        const c = banco.clientes.find((x) => x.codigo === doc.clienteId)
+        return (
+          (tipo === 'todos' || doc.tipo === tipo) &&
+          (status === 'todos' || doc.status === status) &&
+          (!vendedor || doc.vendedorId === vendedor) &&
+          (!busca || normaliza(`${doc.numero} ${c?.fantasia}`).includes(normaliza(busca)))
+        )
+      }),
+    [banco, busca, tipo, status, vendedor],
+  )
+  const exportar = () => {
+    const cab =
+      'numero;tipo;status;data;cliente;vendedor;tabela;subtotal;descontoGeral;acrescimoGeral;total;pedidoOrigem'
+    const linhas = documentos.map((d) =>
+      [
+        d.numero,
+        d.tipo,
+        d.status,
+        d.dataCriacao,
+        d.clienteId,
+        d.vendedorId,
+        d.tabelaPreco,
+        d.subtotal,
+        d.descontoGeral,
+        d.acrescimoGeral,
+        d.total,
+        d.pedidoOrigem ?? '',
+      ]
+        .map(escapaCsv)
+        .join(';'),
+    )
+    downloadTexto(
+      `\uFEFF${[cab, ...linhas].join('\n')}`,
+      'documentos-solar.csv',
+      'text/csv;charset=utf-8',
+    )
+  }
+  return (
+    <AdminPage
+      titulo="Documentos"
+      subtitulo="Visão de todos os vendedores, aprovação, cancelamento, reemissão e exportação."
+      acao={
+        <button
+          onClick={exportar}
+          className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
+        >
+          <Download className="h-4 w-4" />
+          Exportar
+        </button>
+      }
+    >
+      <section className="surface p-4">
+        <div className="grid gap-3 md:grid-cols-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Número ou cliente"
+              className="h-11 w-full rounded-lg border pl-10 pr-3 text-sm"
+            />
+          </div>
+          <select
+            value={tipo}
+            onChange={(e) => setTipo(e.target.value as typeof tipo)}
+            className="h-11 rounded-lg border bg-white px-3 text-sm"
+          >
+            <option value="todos">Todos os tipos</option>
+            <option value="orcamento">Orçamento</option>
+            <option value="pedido">Pedido</option>
+            <option value="bonificacao">Bonificação</option>
+          </select>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as typeof status)}
+            className="h-11 rounded-lg border bg-white px-3 text-sm"
+          >
+            <option value="todos">Todos os status</option>
+            {['rascunho', 'enviado', 'aprovado', 'faturado', 'cancelado'].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <select
+            value={vendedor}
+            onChange={(e) => setVendedor(e.target.value)}
+            className="h-11 rounded-lg border bg-white px-3 text-sm"
+          >
+            <option value="">Todos os vendedores</option>
+            {banco.vendedores.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+      <section className="surface mt-5 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1000px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Documento</th>
+                <th className="px-4 py-3">Cliente</th>
+                <th className="px-4 py-3">Vendedor</th>
+                <th className="px-4 py-3">Data</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Total</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody>
+              {documentos.map((doc) => (
+                <tr key={doc.id} className="border-t hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <strong className="text-brand">{doc.numero}</strong>
+                    <div className="mt-1">
+                      <TipoBadge tipo={doc.tipo} />
+                    </div>
+                    {doc.pedidoOrigem && (
+                      <p className="mt-1 text-[10px] text-blue-600">Possui origem vinculada</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {banco.clientes.find((c) => c.codigo === doc.clienteId)?.fantasia}
+                  </td>
+                  <td className="px-4 py-3">
+                    {banco.vendedores.find((v) => v.id === doc.vendedorId)?.nome}
+                  </td>
+                  <td className="px-4 py-3">{dataBR(doc.dataCriacao)}</td>
+                  <td className="px-4 py-3">
+                    <StatusBadge status={doc.status} />
+                  </td>
+                  <td className="px-4 py-3 text-right font-bold tabular">{moeda(doc.total)}</td>
+                  <td className="px-4 py-3">
+                    <Link
+                      to={`/admin/documentos/${doc.id}`}
+                      className="flex items-center justify-end gap-1 text-xs font-bold text-accent"
+                    >
+                      <Eye className="h-4 w-4" />
+                      Abrir
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </AdminPage>
+  )
+}
