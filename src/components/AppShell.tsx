@@ -35,6 +35,7 @@ const vendedorLinks = [
   ['/vendedor/precos', 'Consultar preços', PackageSearch],
   ['/vendedor/orcamentos/novo', 'Novo orçamento', FilePlus2],
   ['/vendedor/bonificacoes/nova', 'Nova bonificação', BadgePercent],
+  ['/vendedor/clientes', 'Clientes', Building2],
   ['/vendedor/documentos', 'Meus documentos', FileClock],
 ] as const
 

@@ -1,15 +1,8 @@
 import { useRef, useState } from 'react'
 import { Download, Eye, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
-import {
-  dataBR,
-  downloadTexto,
-  escapaCsv,
-  mascaraCep,
-  mascaraDocumento,
-  mascaraTelefone,
-  normaliza,
-} from '@/lib/format'
+import { FormularioCliente } from '@/components/FormularioCliente'
+import { dataBR, downloadTexto, escapaCsv, normaliza } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
 import type { Cliente } from '@/types'
 
@@ -29,6 +22,10 @@ const vazio: Cliente = {
   whatsapp: '',
   nomeComprador: '',
   nomeDono: '',
+  email: '',
+  condicaoPagamentoId: '',
+  observacoes: '',
+  cadastradoPor: 'admin',
 }
 const CAB =
   'codigo;fantasia;razaoSocial;cnpjCpf;endereco;numero;bairro;cidade;uf;cep;regiao;vendedorPrincipal;whatsapp;nomeComprador;nomeDono'
@@ -49,13 +46,21 @@ export default function AdminClientsPage() {
       (!uf || c.uf === uf) &&
       (!vendedor || c.vendedorPrincipal === vendedor),
   )
-  const salvar = () => {
-    if (!edicao?.codigo || !edicao.fantasia || !edicao.vendedorPrincipal)
-      return alert('Preencha código, fantasia e vendedor.')
+  const proximoCodigo = () => {
+    const existentes = new Set(banco.clientes.map((c) => c.codigo))
+    let numero = 1
+    while (existentes.has(`C${String(numero).padStart(3, '0')}`)) numero += 1
+    return `C${String(numero).padStart(3, '0')}`
+  }
+  const salvarFormulario = (cliente: Cliente) => {
+    if (!cliente.fantasia.trim() || !cliente.vendedorPrincipal)
+      return alert('Preencha ao menos nome fantasia e vendedor principal.')
+    const codigo = cliente.codigo || proximoCodigo()
     atualizarBanco((r) => {
-      const i = r.clientes.findIndex((c) => c.codigo === edicao.codigo)
-      if (i >= 0) r.clientes[i] = edicao
-      else r.clientes.unshift(edicao)
+      const i = r.clientes.findIndex((c) => c.codigo === codigo)
+      const registro = { ...cliente, codigo }
+      if (i >= 0) r.clientes[i] = registro
+      else r.clientes.unshift(registro)
     })
     setEdicao(null)
   }
@@ -201,7 +206,7 @@ export default function AdminClientsPage() {
         </div>
       </section>
       <section className="surface mt-5 overflow-x-auto">
-        <table className="w-full min-w-[1000px] text-left text-sm">
+        <table className="w-full min-w-[1140px] text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
               <th className="px-4 py-3">Cliente</th>
@@ -210,6 +215,7 @@ export default function AdminClientsPage() {
               <th className="px-4 py-3">Região</th>
               <th className="px-4 py-3">Vendedor</th>
               <th className="px-4 py-3">Contato</th>
+              <th className="px-4 py-3">Origem</th>
               <th />
             </tr>
           </thead>
@@ -231,6 +237,18 @@ export default function AdminClientsPage() {
                   {banco.vendedores.find((v) => v.id === c.vendedorPrincipal)?.nome}
                 </td>
                 <td className="px-4 py-3">{c.whatsapp}</td>
+                <td className="px-4 py-3 text-xs">
+                  {c.cadastradoPor === 'vendedor' ? (
+                    <span className="rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-700">
+                      Cadastrado por vendedor
+                      {c.cadastradoPorNome ? ` · ${c.cadastradoPorNome}` : ''}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-slate-100 px-2 py-1 font-semibold text-slate-500">
+                      Base Solar
+                    </span>
+                  )}
+                </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">
                     <button
@@ -257,72 +275,22 @@ export default function AdminClientsPage() {
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4">
           <div className="w-full max-w-3xl rounded-lg bg-white p-6">
             <h2 className="text-xl font-bold text-brand">Cadastro do cliente</h2>
-            <div className="mt-5 grid max-h-[65vh] gap-4 overflow-y-auto pr-2 sm:grid-cols-2">
-              {CAB.split(';').map((campo) => {
-                const rotulos: Record<string, string> = {
-                  codigo: 'Código',
-                  fantasia: 'Fantasia',
-                  razaoSocial: 'Razão social',
-                  cnpjCpf: 'CNPJ/CPF',
-                  endereco: 'Endereço',
-                  numero: 'Número',
-                  bairro: 'Bairro',
-                  cidade: 'Cidade',
-                  uf: 'UF',
-                  cep: 'CEP',
-                  regiao: 'Região',
-                  vendedorPrincipal: 'Vendedor principal',
-                  whatsapp: 'WhatsApp',
-                  nomeComprador: 'Nome do comprador',
-                  nomeDono: 'Nome do dono',
-                }
-                if (campo === 'vendedorPrincipal')
-                  return (
-                    <label key={campo} className="text-sm font-semibold">
-                      {rotulos[campo]}
-                      <select
-                        value={edicao.vendedorPrincipal}
-                        onChange={(e) =>
-                          setEdicao({ ...edicao, vendedorPrincipal: e.target.value })
-                        }
-                        className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
-                      >
-                        <option value="">Selecione</option>
-                        {banco.vendedores.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.nome}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )
-                return (
-                  <label
-                    key={campo}
-                    className={`text-sm font-semibold ${['razaoSocial', 'endereco'].includes(campo) ? 'sm:col-span-2' : ''}`}
-                  >
-                    {rotulos[campo]}
-                    <input
-                      value={String(edicao[campo as keyof Cliente])}
-                      onChange={(e) => {
-                        let valor = e.target.value
-                        if (campo === 'cnpjCpf') valor = mascaraDocumento(valor)
-                        if (campo === 'whatsapp') valor = mascaraTelefone(valor)
-                        if (campo === 'cep') valor = mascaraCep(valor)
-                        if (campo === 'uf') valor = valor.toUpperCase().slice(0, 2)
-                        setEdicao({ ...edicao, [campo]: valor })
-                      }}
-                      className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
-                    />
-                  </label>
-                )
-              })}
+            <div className="mt-5 max-h-[65vh] overflow-y-auto pr-2">
+              <FormularioCliente
+                cliente={edicao}
+                onChange={setEdicao}
+                condicoes={banco.condicoes.filter((c) => c.ativo)}
+                vendedores={banco.vendedores}
+              />
             </div>
             <div className="mt-6 flex justify-end gap-2">
               <button onClick={() => setEdicao(null)} className="rounded-lg border px-4 py-2">
                 Cancelar
               </button>
-              <button onClick={salvar} className="btn-accent rounded-lg px-5 py-2 font-bold">
+              <button
+                onClick={() => salvarFormulario(edicao)}
+                className="btn-accent rounded-lg px-5 py-2 font-bold"
+              >
                 Salvar
               </button>
             </div>

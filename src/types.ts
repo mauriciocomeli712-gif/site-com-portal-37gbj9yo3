@@ -42,6 +42,18 @@ export interface Cliente {
   whatsapp: string
   nomeComprador: string
   nomeDono: string
+  /** E-mail do contato principal do cliente. */
+  email?: string
+  /** Condição de pagamento padrão sugerida para o cliente. */
+  condicaoPagamentoId?: string
+  /** Observações livres sobre o cliente. */
+  observacoes?: string
+  /** Origem do cadastro: undefined = base legada/admin via importação. */
+  cadastradoPor?: 'admin' | 'vendedor'
+  /** Nome do vendedor que cadastrou o cliente, quando cadastradoPor === 'vendedor'. */
+  cadastradoPorNome?: string
+  /** Data ISO do cadastro feito pela área comercial. */
+  cadastradoEm?: string
 }
 
 export interface Vendedor {

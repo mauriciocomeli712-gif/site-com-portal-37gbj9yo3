@@ -13,6 +13,7 @@ import SellerDashboard from '@/pages/seller/SellerDashboard'
 import PriceLookupPage from '@/pages/seller/PriceLookupPage'
 import DocumentFormPage from '@/pages/seller/DocumentFormPage'
 import SellerDocumentsPage from '@/pages/seller/SellerDocumentsPage'
+import SellerClientsPage from '@/pages/seller/SellerClientsPage'
 import DocumentDetailPage from '@/pages/DocumentDetailPage'
 import AdminDashboard from '@/pages/admin/AdminDashboard'
 import AdminProductsPage from '@/pages/admin/AdminProductsPage'
@@ -49,6 +50,7 @@ export default function App() {
                 path="vendedor/bonificacoes/nova"
                 element={<DocumentFormPage tipo="bonificacao" />}
               />
+              <Route path="vendedor/clientes" element={<SellerClientsPage />} />
               <Route path="vendedor/documentos" element={<SellerDocumentsPage />} />
               <Route path="vendedor/documentos/:documentoId" element={<DocumentDetailPage />} />
             </Route>
