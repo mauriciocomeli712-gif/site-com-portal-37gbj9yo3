@@ -210,8 +210,6 @@ export default function SellerClientsPage() {
                 cliente={edicao}
                 onChange={setEdicao}
                 condicoes={dados.condicoes}
-                vendedores={banco.vendedores}
-                travarVendedor
               />
             </div>
             <div className="mt-6 flex justify-end gap-2">

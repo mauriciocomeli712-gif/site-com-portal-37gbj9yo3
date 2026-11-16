@@ -280,7 +280,6 @@ export default function AdminClientsPage() {
                 cliente={edicao}
                 onChange={setEdicao}
                 condicoes={banco.condicoes.filter((c) => c.ativo)}
-                vendedores={banco.vendedores}
               />
             </div>
             <div className="mt-6 flex justify-end gap-2">

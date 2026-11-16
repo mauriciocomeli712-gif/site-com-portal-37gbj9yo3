@@ -203,7 +203,7 @@ export function AppShell() {
       </div>
       {sessao?.perfil === 'vendedor' && (
         <nav
-          className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(15,42,71,.08)] lg:hidden"
+          className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(15,42,71,.08)] sm:grid-cols-6 lg:hidden"
           aria-label="Atalhos do vendedor"
         >
           {vendedorLinks.map(([caminho, rotulo, Icone]) => (

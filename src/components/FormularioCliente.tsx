@@ -1,5 +1,5 @@
 import { mascaraCep, mascaraDocumento, mascaraTelefone } from '@/lib/format'
-import type { Cliente, CondicaoPagamento, Vendedor } from '@/types'
+import type { Cliente, CondicaoPagamento } from '@/types'
 
 /** Rótulos dos campos do cliente, compartilhados entre admin e vendedor. */
 export const CAMPOS_CLIENTE = [
@@ -48,22 +48,13 @@ interface FormularioClienteProps {
   cliente: Cliente
   onChange: (cliente: Cliente) => void
   condicoes: CondicaoPagamento[]
-  vendedores: Vendedor[]
-  /** Quando informado, o vendedor principal vem travado no vendedor logado. */
-  travarVendedor?: boolean
 }
 
 /**
  * Formulário de cadastro de cliente, reaproveitado pelo painel admin e pela
  * área do vendedor. Não grava nada por si: apenas edita o objeto recebido.
  */
-export function FormularioCliente({
-  cliente,
-  onChange,
-  condicoes,
-  vendedores,
-  travarVendedor = false,
-}: FormularioClienteProps) {
+export function FormularioCliente({ cliente, onChange, condicoes }: FormularioClienteProps) {
   const campoTexto = (campo: CampoCliente, valor: string) => {
     let texto = valor
     if (campo === 'cnpjCpf') texto = mascaraDocumento(valor)
@@ -111,7 +102,6 @@ export function FormularioCliente({
             </label>
           )
         }
-        void travarVendedor
         return (
           <label key={campo} className={`text-sm font-semibold ${largo ? 'sm:col-span-2' : ''}`}>
             {rotulo}
