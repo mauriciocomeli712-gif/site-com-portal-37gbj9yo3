@@ -27,7 +27,7 @@ export default function LoginPage() {
     navigate(estado?.destino ?? padrao, { replace: true })
   }
   const preencher = (tipo: 'admin' | 'vendedor') => {
-    setUsuario(tipo === 'admin' ? 'admin@solar.demo' : 'vendedor1@solar.demo')
+    setUsuario(tipo === 'admin' ? 'admin' : 'mariana')
     setSenha(tipo === 'admin' ? 'Solar@2025' : 'Vendas@2025')
     setErro('')
   }

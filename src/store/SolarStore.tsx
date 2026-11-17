@@ -653,7 +653,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       await mutador(rascunho)
       // detecta o que a mutação tocou e persiste cada área
       const tarefas: Promise<unknown>[] = []
-      const trocou = <T>(de: T[], para: T[]) => JSON.stringify(de) !== JSON.stringify(para)
+      const trocou = <T,>(de: T[], para: T[]) => JSON.stringify(de) !== JSON.stringify(para)
       if (trocou(dados.produtos, rascunho.produtos))
         tarefas.push(
           sincronizar<Produto>(
