@@ -1,0 +1,337 @@
+import pb from '@/lib/pocketbase/client'
+import type {
+  Aviso,
+  Cliente,
+  Configuracoes,
+  Documento,
+  GrupoFilho,
+  Lead,
+  Notificacao,
+  PoliticaComissao,
+  Produto,
+  Unidade,
+  Vendedor,
+} from '@/types'
+import type { CondicaoPagamento } from '@/types'
+import type { RecordModel } from 'pocketbase'
+
+/**
+ * Camada de dados PocketBase ↔ tipos do Portal Solar.
+ * Chaves de negócio são texto livre (ex.: clienteId guarda o `codigo` do cliente),
+ * seguindo exatamente as convenções do seed.
+ */
+
+export interface SolarData {
+  produtos: Produto[]
+  clientes: Cliente[]
+  vendedores: Vendedor[]
+  politicas: PoliticaComissao[]
+  gruposFilhos: GrupoFilho[]
+  condicoes: CondicaoPagamento[]
+  documentos: Documento[]
+  leads: Lead[]
+  notificacoes: Notificacao[]
+  avisos: Aviso[]
+  configuracoes: Configuracoes
+  sequencias: { orcamento: number; pedido: number; bonificacao: number }
+}
+
+const texto = (valor: unknown, padrao = ''): string =>
+  typeof valor === 'string' ? valor : valor == null ? padrao : String(valor)
+
+const numero = (valor: unknown, padrao = 0): number =>
+  typeof valor === 'number' && Number.isFinite(valor) ? valor : padrao
+
+const bool = (valor: unknown, padrao = false): boolean =>
+  typeof valor === 'boolean' ? valor : padrao
+
+const json = <T>(valor: unknown, padrao: T): T => {
+  if (typeof valor !== 'string' || !valor.trim()) return padrao
+  try {
+    return JSON.parse(valor) as T
+  } catch {
+    return padrao
+  }
+}
+
+const dataIso = (valor: unknown): string => {
+  if (typeof valor === 'string' && valor) {
+    // campos date do PocketBase podem vir como "2006-01-02 15:04:05.000Z"
+    const convertido = new Date(valor.replace(' ', 'T'))
+    if (!Number.isNaN(convertido.getTime())) return convertido.toISOString()
+    return valor
+  }
+  return new Date().toISOString()
+}
+
+const lista = async <T>(
+  colecao: string,
+  mapear: (r: RecordModel) => T,
+  filtro?: string,
+  ordenar?: string,
+): Promise<T[]> => {
+  const acumulado: T[] = []
+  let pagina = 1
+  // loop de paginação: 200 por página é o máximo permitido
+  for (;;) {
+    const resultado = await pb.collection(colecao).getList(pagina, 200, {
+      filter: filtro,
+      sort: ordenar,
+    })
+    for (const item of resultado.items) acumulado.push(mapear(item))
+    if (acumulado.length >= resultado.totalItems || resultado.items.length === 0) break
+    pagina += 1
+  }
+  return acumulado
+}
+
+export const mapearProduto = (r: RecordModel): Produto => ({
+  codigo: texto(r.codigo),
+  descricao: texto(r.descricao),
+  observacao: texto(r.observacao),
+  marca: texto(r.marca),
+  custo: numero(r.custo),
+  unidade: (texto(r.unidade, 'UN') || 'UN') as Unidade,
+  multiploVenda: numero(r.multiploVenda, 1),
+  pesoUnitario: numero(r.pesoUnitario),
+  refFornecedor: texto(r.refFornecedor),
+  precoOferta: r.precoOferta == null ? undefined : numero(r.precoOferta),
+  grupoPai: texto(r.grupoPai),
+  grupoFilho: texto(r.grupoFilho),
+  imagem: texto(r.imagem),
+  ativo: bool(r.ativo, true),
+  criadoEm: dataIso(r.criadoEm ?? r.created),
+})
+
+export const mapearCliente = (r: RecordModel): Cliente => ({
+  codigo: texto(r.codigo),
+  fantasia: texto(r.fantasia),
+  razaoSocial: texto(r.razaoSocial),
+  cnpjCpf: texto(r.cnpjCpf),
+  endereco: texto(r.endereco),
+  numero: texto(r.numero),
+  bairro: texto(r.bairro),
+  cidade: texto(r.cidade),
+  uf: texto(r.uf),
+  cep: texto(r.cep),
+  regiao: texto(r.regiao),
+  vendedorPrincipal: texto(r.vendedorPrincipal),
+  whatsapp: texto(r.whatsapp),
+  nomeComprador: texto(r.nomeComprador),
+  nomeDono: texto(r.nomeDono),
+  email: texto(r.email) || undefined,
+  condicaoPagamentoId: texto(r.condicaoPagamentoId) || undefined,
+  observacoes: texto(r.observacoes) || undefined,
+  cadastradoPor: texto(r.cadastradoPor) || undefined,
+  cadastradoPorNome: texto(r.cadastradoPorNome) || undefined,
+  cadastradoEm: r.cadastradoEm ? dataIso(r.cadastradoEm) : undefined,
+})
+
+export const mapearVendedor = (r: RecordModel): Vendedor => ({
+  id: r.id,
+  nome: texto(r.nome),
+  politicaComissaoId: texto(r.politicaComissaoId),
+  contato: texto(r.contato),
+  email: texto(r.email),
+  usuario: texto(r.usuario),
+  senhaHash: texto(r.senhaHash),
+  ativo: bool(r.ativo, true),
+  comissionaBonificacao: bool(r.comissionaBonificacao),
+  metaMensal: numero(r.metaMensal),
+})
+
+export const mapearPolitica = (r: RecordModel): PoliticaComissao => ({
+  id: r.id,
+  nome: texto(r.nome),
+  tipo: texto(r.tipo, 'fixa_venda') as PoliticaComissao['tipo'],
+  percentualFixo: r.percentualFixo == null ? undefined : numero(r.percentualFixo),
+  percTabela1: r.percTabela1 == null ? undefined : numero(r.percTabela1),
+  percTabela2: r.percTabela2 == null ? undefined : numero(r.percTabela2),
+  percTabela3: r.percTabela3 == null ? undefined : numero(r.percTabela3),
+  ativo: bool(r.ativo, true),
+  vigenciaInicio: texto(r.vigenciaInicio),
+})
+
+export const mapearGrupo = (r: RecordModel): GrupoFilho => ({
+  id: r.id,
+  nome: texto(r.nome),
+  grupoPai: texto(r.grupoPai),
+  percentualComissao: r.percentualComissao == null ? null : numero(r.percentualComissao),
+  ordemExibicao: numero(r.ordemExibicao),
+  ativo: bool(r.ativo, true),
+})
+
+export const mapearCondicao = (r: RecordModel): CondicaoPagamento => ({
+  id: r.id,
+  nome: texto(r.nome),
+  prazoDias: numero(r.prazoDias),
+  parcelas: numero(r.parcelas, 1),
+  descontoPercentual: numero(r.descontoPercentual),
+  ativo: bool(r.ativo, true),
+  observacoes: texto(r.observacoes),
+})
+
+export const mapearDocumento = (r: RecordModel): Documento => ({
+  id: r.id,
+  numero: texto(r.numero),
+  tipo: texto(r.tipo) as Documento['tipo'],
+  status: texto(r.status) as Documento['status'],
+  dataCriacao: dataIso(r.dataCriacao ?? r.created),
+  clienteId: texto(r.clienteId),
+  vendedorId: texto(r.vendedorId),
+  tabelaPreco: numero(r.tabelaPreco, 1) as 1 | 2 | 3,
+  condicaoPagamentoId: texto(r.condicaoPagamentoId),
+  itens: json<Documento['itens']>(r.itens, []),
+  subtotal: numero(r.subtotal),
+  descontoGeral: numero(r.descontoGeral),
+  acrescimoGeral: numero(r.acrescimoGeral),
+  total: numero(r.total),
+  observacoes: texto(r.observacoes),
+  justificativa: texto(r.justificativa) || undefined,
+  origemBonificacao: texto(r.origemBonificacao) || undefined,
+  pedidoOrigem: texto(r.pedidoOrigem) || undefined,
+  comissaoSnapshot: json<Documento['comissaoSnapshot']>(r.comissaoSnapshot, undefined) || undefined,
+})
+
+export const mapearLead = (r: RecordModel): Lead => ({
+  id: r.id,
+  data: dataIso(r.data ?? r.created),
+  nome: texto(r.nome),
+  empresa: texto(r.empresa),
+  cnpjCpf: texto(r.cnpjCpf),
+  telefone: texto(r.telefone),
+  email: texto(r.email),
+  mensagem: texto(r.mensagem),
+  produtoCodigo: texto(r.produtoCodigo) || undefined,
+  status: (texto(r.status, 'novo') || 'novo') as Lead['status'],
+})
+
+export const mapearNotificacao = (r: RecordModel): Notificacao => ({
+  id: r.id,
+  documentoId: texto(r.documentoId),
+  documentoNumero: texto(r.documentoNumero),
+  tipoEvento: texto(r.tipoEvento, 'manual') as Notificacao['tipoEvento'],
+  data: dataIso(r.created),
+  destinatario: texto(r.destinatario),
+  assunto: texto(r.assunto),
+  corpo: texto(r.corpo),
+  status: texto(r.status, 'e-mail pretendido'),
+})
+
+export const mapearAviso = (r: RecordModel): Aviso => ({
+  id: r.id,
+  vendedorId: texto(r.vendedorId),
+  vendedorNome: texto(r.vendedorNome),
+  documentoId: texto(r.documentoId) || undefined,
+  documentoNumero: texto(r.documentoNumero) || undefined,
+  assunto: texto(r.assunto) || undefined,
+  mensagem: texto(r.mensagem),
+  lida: bool(r.lida),
+  data: dataIso(r.created),
+})
+
+const mapearConfiguracoes = (r: RecordModel): Configuracoes => ({
+  nomeFantasia: texto(r.nomeFantasia),
+  razaoSocial: texto(r.razaoSocial),
+  cnpj: texto(r.cnpj),
+  logo: texto(r.logo) || undefined,
+  corPrimaria: texto(r.corPrimaria, '#0F2A47'),
+  corAcento: texto(r.corAcento, '#EA580C'),
+  telefones: texto(r.telefones),
+  whatsapp: texto(r.whatsapp),
+  emailGestor: texto(r.emailGestor),
+  endereco: texto(r.endereco),
+  numero: texto(r.numero),
+  bairro: texto(r.bairro),
+  cidade: texto(r.cidade),
+  uf: texto(r.uf),
+  cep: texto(r.cep),
+  heroTitulo: texto(r.heroTitulo),
+  heroSubtitulo: texto(r.heroSubtitulo),
+  instagram: texto(r.instagram),
+  facebook: texto(r.facebook),
+  avisoTopo: texto(r.avisoTopo),
+  textoRodape: texto(r.textoRodape),
+  margemMinima: numero(r.margemMinima),
+  pisoNegociacaoPercentual: numero(r.pisoNegociacaoPercentual),
+  limiteBonificacao: numero(r.limiteBonificacao),
+  diasSemCompra: numero(r.diasSemCompra),
+})
+
+/** Carrega tudo que o portal usa em chamadas paginadas paralelas. */
+export async function carregarTudo(): Promise<SolarData> {
+  const [
+    produtos,
+    clientes,
+    vendedores,
+    politicas,
+    gruposFilhos,
+    condicoes,
+    documentos,
+    leads,
+    notificacoes,
+    avisos,
+    configRegistros,
+  ] = await Promise.all([
+    lista('produtos', mapearProduto, undefined, '-created'),
+    lista('clientes', mapearCliente, undefined, '-created'),
+    lista('vendedores', mapearVendedor, undefined, '-created'),
+    lista('politicasComissao', mapearPolitica, undefined, '-created'),
+    lista('gruposFilhos', mapearGrupo, undefined, 'ordemExibicao'),
+    lista('condicoesPagamento', mapearCondicao, undefined, 'prazoDias'),
+    lista('documentos', mapearDocumento, undefined, '-created'),
+    lista('leads', mapearLead, undefined, '-created'),
+    lista('notificacoes', mapearNotificacao, undefined, '-created'),
+    lista('avisos', mapearAviso, undefined, '-created'),
+    pb.collection('configuracoesSite').getList(1, 1),
+  ])
+  const configRegistro = configRegistros.items[0]
+  return {
+    produtos,
+    clientes,
+    vendedores,
+    politicas,
+    gruposFilhos,
+    condicoes,
+    documentos,
+    leads,
+    notificacoes,
+    avisos,
+    configuracoes: configRegistro
+      ? mapearConfiguracoes(configRegistro)
+      : ({
+          nomeFantasia: 'Solar Atacado da Construção',
+          razaoSocial: '',
+          cnpj: '',
+          corPrimaria: '#0F2A47',
+          corAcento: '#EA580C',
+          telefones: '',
+          whatsapp: '',
+          emailGestor: '',
+          endereco: '',
+          numero: '',
+          bairro: '',
+          cidade: '',
+          uf: '',
+          cep: '',
+          heroTitulo: '',
+          heroSubtitulo: '',
+          instagram: '',
+          facebook: '',
+          avisoTopo: '',
+          textoRodape: '',
+          margemMinima: 15,
+          pisoNegociacaoPercentual: 8,
+          limiteBonificacao: 1500,
+          diasSemCompra: 60,
+        } as Configuracoes),
+    sequencias: {
+      orcamento: numero(configRegistro?.sequenciaOrcamento, 0),
+      pedido: numero(configRegistro?.sequenciaPedido, 0),
+      bonificacao: numero(configRegistro?.sequenciaBonificacao, 0),
+    },
+    configId: configRegistro?.id,
+  } as SolarData & { configId?: string }
+}
+
+export type SolarDataComId = SolarData & { configId?: string }

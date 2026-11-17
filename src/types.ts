@@ -182,7 +182,19 @@ export interface Notificacao {
   destinatario: string
   assunto: string
   corpo: string
-  status: 'e-mail pretendido'
+  status: string
+}
+
+export interface Aviso {
+  id: string
+  vendedorId: string
+  vendedorNome: string
+  documentoId?: string
+  documentoNumero?: string
+  assunto?: string
+  mensagem: string
+  lida: boolean
+  data: string
 }
 
 export interface Configuracoes {
@@ -232,6 +244,7 @@ export interface SolarDatabase {
   documentos: Documento[]
   leads: Lead[]
   notificacoes: Notificacao[]
+  avisos?: Aviso[]
   configuracoes: Configuracoes
   sequencias: Sequencias
 }
