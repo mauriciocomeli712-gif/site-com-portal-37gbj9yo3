@@ -38,6 +38,12 @@ export default function AdminProductsPage() {
   const [produto, setProduto] = useState<Produto>(vazio)
   const [relatorio, setRelatorio] = useState<Relatorio | null>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
+  const pais = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai))).sort((a, b) =>
+    a.localeCompare(b),
+  )
+  const filhosDoPai = banco.gruposFilhos
+    .filter((item) => item.grupoPai === produto.grupoPai)
+    .sort((a, b) => a.ordemExibicao - b.ordemExibicao || a.nome.localeCompare(b.nome))
   const produtos = banco.produtos
     .filter((item) =>
       normaliza(`${item.codigo} ${item.descricao} ${item.marca}`).includes(normaliza(busca)),
@@ -56,11 +62,17 @@ export default function AdminProductsPage() {
       !produto.codigo.trim() ||
       !produto.descricao.trim() ||
       !produto.marca.trim() ||
-      produto.custo <= 0 ||
-      !produto.grupoPai ||
-      !produto.grupoFilho
+      produto.custo <= 0
     )
-      return alert('Preencha código, descrição, marca, custo e grupos.')
+      return alert('Preencha código, descrição, marca e custo.')
+    if (!produto.grupoPai || !produto.grupoFilho)
+      return alert('Selecione o Grupo Pai e o Grupo Filho já cadastrados.')
+    const paiValido = banco.gruposFilhos.some((item) => item.grupoPai === produto.grupoPai)
+    const filhoValido = banco.gruposFilhos.some(
+      (item) => item.grupoPai === produto.grupoPai && item.nome === produto.grupoFilho,
+    )
+    if (!paiValido || !filhoValido)
+      return alert('Grupo Pai ou Grupo Filho inválido. Selecione apenas grupos já cadastrados.')
     atualizarBanco((rascunho) => {
       const indice = rascunho.produtos.findIndex((item) => item.codigo === produto.codigo)
       if (indice >= 0) rascunho.produtos[indice] = produto
@@ -412,8 +424,6 @@ export default function AdminProductsPage() {
                 ['Descrição', 'descricao'],
                 ['Marca', 'marca'],
                 ['Referência fornecedor', 'refFornecedor'],
-                ['Grupo Pai', 'grupoPai'],
-                ['Grupo Filho', 'grupoFilho'],
                 ['Imagem (URL)', 'imagem'],
               ].map(([rotulo, campo]) => (
                 <label
@@ -428,6 +438,42 @@ export default function AdminProductsPage() {
                   />
                 </label>
               ))}
+              <label className="text-sm font-semibold">
+                Grupo Pai
+                <select
+                  value={produto.grupoPai}
+                  onChange={(e) =>
+                    setProduto({ ...produto, grupoPai: e.target.value, grupoFilho: '' })
+                  }
+                  className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
+                >
+                  <option value="">Selecione o grupo pai</option>
+                  {pais.map((pai) => (
+                    <option key={pai} value={pai}>
+                      {pai}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-semibold">
+                Grupo Filho
+                <select
+                  value={produto.grupoFilho}
+                  onChange={(e) => setProduto({ ...produto, grupoFilho: e.target.value })}
+                  disabled={!produto.grupoPai}
+                  className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option value="">
+                    {produto.grupoPai ? 'Selecione o grupo filho' : 'Escolha o grupo pai primeiro'}
+                  </option>
+                  {filhosDoPai.map((filho) => (
+                    <option key={filho.id} value={filho.nome}>
+                      {filho.nome}
+                      {!filho.ativo ? ' (inativo)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {[
                 ['Custo', 'custo'],
                 ['Múltiplo de venda', 'multiploVenda'],
