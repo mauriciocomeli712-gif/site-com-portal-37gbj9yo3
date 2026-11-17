@@ -55,10 +55,10 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
     `Olá, ${vendedor?.nome?.split(' ')[0] ?? ''}! Documento ${documento.numero} — ${cliente?.fantasia ?? documento.clienteId}. Total ${moeda(documento.total)}. Acesse o Portal Solar para consultar os detalhes.`,
   )
 
-  const converter = () => {
+  const converter = async () => {
     setErro('')
     try {
-      const pedido = dadosVendedor.converterEmPedido(documento.id)
+      const pedido = await dadosVendedor.converterEmPedido(documento.id)
       navigate(`/vendedor/documentos/${pedido.id}`, {
         state: {
           sucesso: `${documento.numero} convertido em ${pedido.numero}, preservando o vínculo de origem.`,
@@ -68,13 +68,13 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
       setErro(e instanceof Error ? e.message : 'Falha na conversão.')
     }
   }
-  const notificar = () => {
-    solar.notificarDocumento(documento.id, 'manual', true)
+  const notificar = async () => {
+    await solar.notificarDocumento(documento.id, 'manual')
     setAviso('Notificação registrada e e-mail preparado para o gestor.')
   }
-  const mudarStatus = (status: StatusDocumento) => {
+  const mudarStatus = async (status: StatusDocumento) => {
     if (!window.confirm(`Confirma a alteração de ${documento.numero} para ${status}?`)) return
-    solar.alterarStatusDocumento(documento.id, status, true)
+    await solar.alterarStatusDocumento(documento.id, status)
     setAviso(`Status alterado para ${status}. O log foi registrado.`)
   }
 

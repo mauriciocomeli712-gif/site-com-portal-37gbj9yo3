@@ -7,6 +7,7 @@ import { useSolar } from '@/store/SolarStore'
 import type { Cliente } from '@/types'
 
 const vazio: Cliente = {
+  id: '',
   codigo: '',
   fantasia: '',
   razaoSocial: '',

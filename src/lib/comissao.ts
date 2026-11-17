@@ -6,6 +6,9 @@ import type {
   Vendedor,
 } from '@/types'
 
+/** Subconjunto do banco exigido para calcular comissão (SolarData e SolarDatabase satisfazem). */
+type BancoComissao = Pick<SolarDatabase, 'vendedores' | 'politicas' | 'gruposFilhos'>
+
 export const calcularPreco = (custo: number, margemPercentual: number) => {
   const margem = margemPercentual / 100
   if (margem >= 1) return 0
@@ -13,7 +16,7 @@ export const calcularPreco = (custo: number, margemPercentual: number) => {
 }
 
 export const calcularComissao = (
-  banco: SolarDatabase,
+  banco: BancoComissao,
   documento: Documento,
   vendedorInformado?: Vendedor,
   politicaInformada?: PoliticaComissao,
@@ -112,5 +115,5 @@ export const calcularComissao = (
   }
 }
 
-export const comissaoDoDocumento = (banco: SolarDatabase, documento: Documento) =>
+export const comissaoDoDocumento = (banco: BancoComissao, documento: Documento) =>
   documento.comissaoSnapshot ?? calcularComissao(banco, documento)

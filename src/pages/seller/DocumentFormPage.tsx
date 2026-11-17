@@ -122,7 +122,7 @@ export default function DocumentFormPage({
     ? itens.reduce((soma, item) => soma + item.precoTabela * item.quantidade, 0)
     : 0
 
-  const salvar = () => {
+  const salvar = async () => {
     setErro('')
     setMensagem('')
     if (!clienteId) return setErro('Selecione um cliente da sua carteira.')
@@ -140,7 +140,7 @@ export default function DocumentFormPage({
       )
     setSalvando(true)
     try {
-      const documento = dados.criarDocumento({
+      const documento = await dados.criarDocumento({
         tipo,
         status: 'rascunho',
         clienteId,

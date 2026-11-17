@@ -8,6 +8,7 @@ import type { Produto, Unidade } from '@/types'
 const CABECALHO =
   'codigo;descricao;observacao;marca;custo;unidade;multiploVenda;pesoUnitario;refFornecedor;precoOferta;grupoPai;grupoFilho'
 const vazio: Produto = {
+  id: '',
   codigo: '',
   descricao: '',
   observacao: '',
@@ -185,6 +186,7 @@ export default function AdminProductsPage() {
       if (existente) atualizados += 1
       else criados += 1
       validos.push({
+        id: existente?.id ?? '',
         codigo: obj.codigo,
         descricao: obj.descricao,
         observacao: obj.observacao,

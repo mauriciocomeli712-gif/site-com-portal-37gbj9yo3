@@ -18,7 +18,7 @@ export default function AdminNotificationsPage() {
       acao={
         banco.documentos[0] && (
           <button
-            onClick={() => notificarDocumento(banco.documentos[0].id, 'manual', true)}
+            onClick={() => void notificarDocumento(banco.documentos[0].id, 'manual')}
             className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold"
           >
             <Mail className="h-4 w-4" />

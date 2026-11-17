@@ -220,7 +220,8 @@ export const gerarPdfDocumento = (
     }
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(destaque ? 10 : 8.5)
-    doc.setTextColor(...(destaque ? ([255, 255, 255] as const) : AZUL))
+    const corTotal: [number, number, number] = destaque ? [255, 255, 255] : [...AZUL]
+    doc.setTextColor(...corTotal)
     doc.text(rotulo, largura - 88, y + (destaque ? 6 : 4.5))
     doc.text(valor, largura - 18, y + (destaque ? 6 : 4.5), { align: 'right' })
     y += alturaLinha + 1

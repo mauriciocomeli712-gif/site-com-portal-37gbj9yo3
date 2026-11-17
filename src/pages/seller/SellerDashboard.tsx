@@ -25,7 +25,19 @@ export default function SellerDashboard() {
   })
   const pedidos = docsMes.filter((doc) => doc.tipo === 'pedido' && doc.status !== 'cancelado')
   const faturamento = pedidos.reduce((soma, doc) => soma + doc.total, 0)
-  const comissao = pedidos.reduce((soma, doc) => soma + comissaoDoDocumento(banco, doc).total, 0)
+  const comissao = pedidos.reduce(
+    (soma, doc) =>
+      soma +
+      comissaoDoDocumento(
+        {
+          vendedores: banco.vendedores,
+          politicas: banco.politicas,
+          gruposFilhos: banco.gruposFilhos,
+        },
+        doc,
+      ).total,
+    0,
+  )
   const cartoes = [
     [
       'Meus clientes',

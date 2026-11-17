@@ -19,15 +19,15 @@ export default function LoginPage() {
     if (sessao) navigate(sessao.perfil === 'admin' ? '/admin' : '/vendedor', { replace: true })
   }, [sessao, navigate])
 
-  const entrar = (evento: React.FormEvent) => {
+  const entrar = async (evento: React.FormEvent) => {
     evento.preventDefault()
-    const resultado = login(usuario, senha, lembrar)
+    const resultado = await login(usuario, senha, lembrar)
     if (!resultado.ok) return setErro(resultado.mensagem)
     const padrao = resultado.sessao?.perfil === 'admin' ? '/admin' : '/vendedor'
     navigate(estado?.destino ?? padrao, { replace: true })
   }
   const preencher = (tipo: 'admin' | 'vendedor') => {
-    setUsuario(tipo === 'admin' ? 'admin' : 'mariana')
+    setUsuario(tipo === 'admin' ? 'admin@solar.demo' : 'vendedor1@solar.demo')
     setSenha(tipo === 'admin' ? 'Solar@2025' : 'Vendas@2025')
     setErro('')
   }

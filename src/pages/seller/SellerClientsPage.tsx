@@ -6,6 +6,7 @@ import { useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { Cliente } from '@/types'
 
 const clienteVazio = (vendedorId: string): Cliente => ({
+  id: '',
   codigo: '',
   fantasia: '',
   razaoSocial: '',

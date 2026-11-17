@@ -47,7 +47,19 @@ export default function AdminDashboard() {
           (doc) =>
             doc.vendedorId === vendedor.id && doc.tipo === 'pedido' && doc.status !== 'cancelado',
         )
-        .reduce((soma, doc) => soma + comissaoDoDocumento(banco, doc).total, 0),
+        .reduce(
+          (soma, doc) =>
+            soma +
+            comissaoDoDocumento(
+              {
+                vendedores: banco.vendedores,
+                politicas: banco.politicas,
+                gruposFilhos: banco.gruposFilhos,
+              },
+              doc,
+            ).total,
+          0,
+        ),
     }))
     .sort((a, b) => b.total - a.total)
   const ranking = banco.vendedores

@@ -329,14 +329,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         numero: numeroDocumento(campos.tipo, sequencia),
         dataCriacao: new Date().toISOString(),
       }
-      const comissao = calcularComissao(
-        {
-          ...dados,
-          schemaVersion: 0,
-          atualizadoEm: '',
-        } satisfies SolarDatabase,
-        documento,
-      )
+      const comissao = calcularComissao(dados, documento)
       if (comissao.bloqueio) throw new Error(comissao.bloqueio)
       documento.comissaoSnapshot = comissao
 
@@ -660,23 +653,40 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       await mutador(rascunho)
       // detecta o que a mutação tocou e persiste cada área
       const tarefas: Promise<unknown>[] = []
-      const trocou = <T extends { id: string }>(de: T[], para: T[]) =>
-        JSON.stringify(de) !== JSON.stringify(para)
+      const trocou = <T>(de: T[], para: T[]) => JSON.stringify(de) !== JSON.stringify(para)
       if (trocou(dados.produtos, rascunho.produtos))
         tarefas.push(
-          sincronizar('produtos', 'codigo', dados.produtos, rascunho.produtos, salvarProduto),
+          sincronizar<Produto>(
+            'produtos',
+            'codigo',
+            dados.produtos,
+            rascunho.produtos,
+            salvarProduto,
+          ),
         )
       if (trocou(dados.clientes, rascunho.clientes))
         tarefas.push(
-          sincronizar('clientes', 'codigo', dados.clientes, rascunho.clientes, salvarCliente),
+          sincronizar<Cliente>(
+            'clientes',
+            'codigo',
+            dados.clientes,
+            rascunho.clientes,
+            salvarCliente,
+          ),
         )
       if (trocou(dados.vendedores, rascunho.vendedores))
         tarefas.push(
-          sincronizar('vendedores', 'id', dados.vendedores, rascunho.vendedores, salvarVendedor),
+          sincronizar<Vendedor>(
+            'vendedores',
+            'id',
+            dados.vendedores,
+            rascunho.vendedores,
+            salvarVendedor,
+          ),
         )
       if (trocou(dados.politicas, rascunho.politicas))
         tarefas.push(
-          sincronizar(
+          sincronizar<PoliticaComissao>(
             'politicasComissao',
             'id',
             dados.politicas,
@@ -686,11 +696,17 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         )
       if (trocou(dados.gruposFilhos, rascunho.gruposFilhos))
         tarefas.push(
-          sincronizar('gruposFilhos', 'id', dados.gruposFilhos, rascunho.gruposFilhos, salvarGrupo),
+          sincronizar<GrupoFilho>(
+            'gruposFilhos',
+            'id',
+            dados.gruposFilhos,
+            rascunho.gruposFilhos,
+            salvarGrupo,
+          ),
         )
       if (trocou(dados.condicoes, rascunho.condicoes))
         tarefas.push(
-          sincronizar(
+          sincronizar<CondicaoPagamento>(
             'condicoesPagamento',
             'id',
             dados.condicoes,
@@ -707,7 +723,10 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (trocou(dados.tabelas, rascunho.tabelas))
-        for (const tabela of rascunho.tabelas) tarefas.push(salvarTabela(tabela))
+        // tabelas são sintetizadas: persiste só a margem que mudou (JSON em configuracoesSite)
+        for (const tabela of rascunho.tabelas)
+          if (dados.tabelas.find((t) => t.id === tabela.id)?.margem !== tabela.margem)
+            tarefas.push(salvarTabela(tabela))
       if (JSON.stringify(dados.configuracoes) !== JSON.stringify(rascunho.configuracoes))
         tarefas.push(salvarConfiguracoes(rascunho.configuracoes))
       await Promise.all(tarefas)
