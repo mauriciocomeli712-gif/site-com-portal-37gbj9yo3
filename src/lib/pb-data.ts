@@ -12,7 +12,7 @@ import type {
   Unidade,
   Vendedor,
 } from '@/types'
-import type { CondicaoPagamento } from '@/types'
+import type { CondicaoPagamento, TabelaPreco } from '@/types'
 import type { RecordModel } from 'pocketbase'
 
 /**
@@ -34,6 +34,10 @@ export interface SolarData {
   avisos: Aviso[]
   configuracoes: Configuracoes
   sequencias: { orcamento: number; pedido: number; bonificacao: number }
+  /** Tabelas de preço derivadas das margens persistidas em configuracoesSite.margensTabelas. */
+  tabelas: TabelaPreco[]
+  /** Id do registro singleton de configurações (usado nas atualizações). */
+  configId?: string
 }
 
 const texto = (valor: unknown, padrao = ''): string =>
@@ -288,7 +292,15 @@ export async function carregarTudo(): Promise<SolarData> {
     pb.collection('configuracoesSite').getList(1, 1),
   ])
   const configRegistro = configRegistros.items[0]
+  const margensBrutas = json<Record<string, number> | null>(configRegistro?.margensTabelas, null)
+  const margens = { 1: 35, 2: 25, 3: 15, ...(margensBrutas ?? {}) } as Record<1 | 2 | 3, number>
+  const tabelas: TabelaPreco[] = [
+    { id: 1, nome: 'Tabela 1 — Atacado', margem: margens[1] },
+    { id: 2, nome: 'Tabela 2 — Varejo', margem: margens[2] },
+    { id: 3, nome: 'Tabela 3 — Oferta', margem: margens[3] },
+  ]
   return {
+    tabelas,
     produtos,
     clientes,
     vendedores,
@@ -333,7 +345,7 @@ export async function carregarTudo(): Promise<SolarData> {
       bonificacao: numero(configRegistro?.sequenciaBonificacao, 0),
     },
     configId: configRegistro?.id,
-  } as SolarData
+  }
 }
 
 export type SolarDataComId = SolarData
