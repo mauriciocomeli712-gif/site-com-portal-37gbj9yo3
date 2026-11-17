@@ -128,7 +128,7 @@ export const mapearCliente = (r: RecordModel): Cliente => ({
   email: texto(r.email) || undefined,
   condicaoPagamentoId: texto(r.condicaoPagamentoId) || undefined,
   observacoes: texto(r.observacoes) || undefined,
-  cadastradoPor: texto(r.cadastradoPor) || undefined,
+  cadastradoPor: (texto(r.cadastradoPor) || undefined) as Cliente['cadastradoPor'],
   cadastradoPorNome: texto(r.cadastradoPorNome) || undefined,
   cadastradoEm: r.cadastradoEm ? dataIso(r.cadastradoEm) : undefined,
 })

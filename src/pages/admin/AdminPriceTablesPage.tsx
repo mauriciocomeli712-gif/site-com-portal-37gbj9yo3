@@ -2,15 +2,17 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, Calculator, Save } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { calcularPreco } from '@/lib/comissao'
+import type { SolarData } from '@/lib/pb-data'
 import { moeda, percentual } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
 
 export default function AdminPriceTablesPage() {
   const { banco, atualizarBanco } = useSolar()
+  const margemDe = (id: 1 | 2 | 3) => banco.tabelas.find((t) => t.id === id)?.margem ?? 0
   const [margens, setMargens] = useState<Record<1 | 2 | 3, number>>({
-    1: banco.tabelas.find((t) => t.id === 1)!.margem,
-    2: banco.tabelas.find((t) => t.id === 2)!.margem,
-    3: banco.tabelas.find((t) => t.id === 3)!.margem,
+    1: margemDe(1),
+    2: margemDe(2),
+    3: margemDe(3),
   })
   const [produtoCodigo, setProdutoCodigo] = useState(banco.produtos[0]?.codigo ?? '')
   const [simulacao, setSimulacao] = useState(30)
@@ -32,14 +34,14 @@ export default function AdminPriceTablesPage() {
       })),
     [banco.produtos, banco.tabelas, margens],
   )
-  const salvar = () => {
+  const salvar = async () => {
     if (Object.values(margens).some((m) => m <= 0 || m >= 95))
       return alert('Informe margens entre 0,01% e 94,99%.')
-    atualizarBanco((rascunho) =>
+    await atualizarBanco(async (rascunho: SolarData) => {
       rascunho.tabelas.forEach((tabela) => {
         tabela.margem = margens[tabela.id]
-      }),
-    )
+      })
+    })
     setSalvo(true)
     window.setTimeout(() => setSalvo(false), 3000)
   }

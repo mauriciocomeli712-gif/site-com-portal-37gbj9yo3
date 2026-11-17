@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { AdminPage } from '@/components/AdminPage'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { dataBR, downloadTexto, escapaCsv, moeda, normaliza } from '@/lib/format'
+import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import { useSolar } from '@/store/SolarStore'
 import type { StatusDocumento, TipoDocumento } from '@/types'
 
@@ -150,13 +151,28 @@ export default function AdminDocumentsPage() {
                   </td>
                   <td className="px-4 py-3 text-right font-bold tabular">{moeda(doc.total)}</td>
                   <td className="px-4 py-3">
-                    <Link
-                      to={`/admin/documentos/${doc.id}`}
-                      className="flex items-center justify-end gap-1 text-xs font-bold text-accent"
-                    >
-                      <Eye className="h-4 w-4" />
-                      Abrir
-                    </Link>
+                    <div className="flex items-center justify-end gap-3">
+                      <button
+                        onClick={() =>
+                          baixarPdfDocumento(
+                            doc,
+                            banco.clientes.find((c) => c.codigo === doc.clienteId),
+                            banco.configuracoes,
+                          )
+                        }
+                        className="flex items-center gap-1 text-xs font-bold text-brand"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Baixar PDF
+                      </button>
+                      <Link
+                        to={`/admin/documentos/${doc.id}`}
+                        className="flex items-center gap-1 text-xs font-bold text-accent"
+                      >
+                        <Eye className="h-4 w-4" />
+                        Abrir
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}

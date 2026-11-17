@@ -1,49 +1,131 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ClientResponseError } from 'pocketbase'
-import pb, { PB_URL } from '@/lib/pocketbase/client'
-import { carregarTudo, type SolarData } from '@/lib/pb-data'
+import pb from '@/lib/pocketbase/client'
+import {
+  carregarTudo,
+  mapearAviso,
+  mapearLead,
+  mapearNotificacao,
+  type SolarData,
+} from '@/lib/pb-data'
 import { calcularComissao, calcularPreco } from '@/lib/comissao'
 import { somenteDigitos } from '@/lib/format'
 import type {
   Aviso,
   Cliente,
+  CondicaoPagamento,
+  Configuracoes,
   Documento,
+  GrupoFilho,
   Lead,
   Notificacao,
+  PoliticaComissao,
+  Produto,
   ProdutoVendedor,
   Sessao,
+  SolarDatabase,
   StatusDocumento,
+  TabelaPreco,
+  Vendedor,
 } from '@/types'
 
 const DURACAO_SESSAO_MS = 8 * 3600000
-const AVISOS_KEY = 'solar_b2b_avisos_lidos_v1'
 
-const avisosLidosSalvos = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(AVISOS_KEY) ?? '[]') as string[]
-  } catch {
-    return []
-  }
+export const CONFIG_PADRAO: Configuracoes = {
+  nomeFantasia: 'Solar Atacado da Construção',
+  razaoSocial: 'Solar Distribuidora de Materiais de Construção Ltda.',
+  cnpj: '12.345.678/0001-90',
+  corPrimaria: '#0F2A47',
+  corAcento: '#EA580C',
+  telefones: '(19) 3512-4400 · (19) 3512-4401',
+  whatsapp: '5519999994400',
+  emailGestor: 'gestor@solaratacado.com.br',
+  endereco: 'Rodovia dos Bandeirantes, km 72',
+  numero: '1000',
+  bairro: 'Distrito Industrial',
+  cidade: 'Campinas',
+  uf: 'SP',
+  cep: '13054-000',
+  heroTitulo: 'A força que abastece a sua obra',
+  heroSubtitulo:
+    'Mix completo, grandes marcas e atendimento consultivo para lojas, construtoras e profissionais.',
+  instagram: 'https://instagram.com/solaratacado',
+  facebook: 'https://facebook.com/solaratacado',
+  avisoTopo: 'Atendimento B2B em todo o interior de São Paulo · Fale com seu vendedor',
+  textoRodape: 'Distribuição profissional com agilidade, confiança e parceria de verdade.',
+  margemMinima: 15,
+  pisoNegociacaoPercentual: 8,
+  limiteBonificacao: 1500,
+  diasSemCompra: 60,
+}
+
+const BANCO_VAZIO: SolarData = {
+  produtos: [],
+  clientes: [],
+  vendedores: [],
+  politicas: [],
+  gruposFilhos: [],
+  condicoes: [],
+  documentos: [],
+  leads: [],
+  notificacoes: [],
+  avisos: [],
+  configuracoes: CONFIG_PADRAO,
+  sequencias: { orcamento: 0, pedido: 0, bonificacao: 0 },
+  tabelas: [
+    { id: 1, nome: 'Tabela 1 — Atacado', margem: 35 },
+    { id: 2, nome: 'Tabela 2 — Varejo', margem: 25 },
+    { id: 3, nome: 'Tabela 3 — Oferta', margem: 15 },
+  ],
 }
 
 /** Preços por tabela calculados a partir do custo + margem de cada tabela. */
 export const produtosSegurosParaVendedor = (dados: {
   produtos: SolarData['produtos']
-  condicoes: SolarData['condicoes']
-}): ProdutoVendedor[] => {
-  void dados
-  return []
-}
+  tabelas: SolarData['tabelas']
+}): ProdutoVendedor[] =>
+  dados.produtos
+    .filter((produto) => produto.ativo)
+    .map((produto) => {
+      const { custo, precoOferta, ...resto } = produto
+      void custo
+      void precoOferta
+      return {
+        ...resto,
+        precos: {
+          1: calcularPreco(produto.custo, dados.tabelas.find((t) => t.id === 1)?.margem ?? 35),
+          2: calcularPreco(produto.custo, dados.tabelas.find((t) => t.id === 2)?.margem ?? 25),
+          3: calcularPreco(produto.custo, dados.tabelas.find((t) => t.id === 3)?.margem ?? 15),
+        },
+      }
+    })
 
-const margensPadrao: Record<1 | 2 | 3, number> = { 1: 35, 2: 25, 3: 15 }
+/** Alias do gerador de catálogo do vendedor (nome usado nas páginas). */
+export const produtosVendedorDe = produtosSegurosParaVendedor
+
+const mensagemErroInterno = (e: unknown) => {
+  if (e instanceof ClientResponseError) {
+    if (e.status === 400) {
+      const dados = e.response as { message?: string; data?: Record<string, { message?: string }> }
+      const campo = dados.data ? Object.values(dados.data)[0]?.message : undefined
+      return campo ? `${campo}.` : `${dados.message ?? 'Dados inválidos'}.`
+    }
+    if (e.status === 404) return 'Serviço não encontrado. Verifique a conexão com o banco.'
+    if (e.status === 0) return 'Sem conexão com o banco de dados. Tente novamente.'
+    return e.message || 'Erro inesperado no banco.'
+  }
+  return e instanceof Error ? e.message : 'Erro inesperado.'
+}
+export const mensagemErro = mensagemErroInterno
 
 interface SolarContextValue {
-  banco: SolarData & { configId?: string }
+  banco: SolarData
   carregando: boolean
   erroCarregamento: string
   recarregar: () => void
   sessao: Sessao | null
   produtosVendedor: ProdutoVendedor[]
+  atualizarBanco: (mutador: (rascunho: SolarData) => void | Promise<void>) => Promise<void>
   login: (
     usuario: string,
     senha: string,
@@ -67,26 +149,8 @@ interface SolarContextValue {
     documentoNumero?: string
   }) => Promise<Aviso>
   marcarAvisoLido: (avisoId: string) => Promise<void>
-  salvarProduto: (produto: Partial<Produto> & { codigo: string }) => Promise<void>
-  salvarCliente: (cliente: Partial<Cliente> & { codigo: string; fantasia: string }) => Promise<void>
-  salvarVendedor: (vendedor: Partial<Vendedor> & { nome: string; usuario: string }) => Promise<void>
-  salvarGrupo: (grupo: Partial<GrupoFilho> & { nome: string; grupoPai: string }) => Promise<void>
   salvarPolitica: (politica: Partial<PoliticaComissao> & { nome: string }) => Promise<void>
-  salvarCondicao: (condicao: Partial<CondicaoPagamento> & { nome: string }) => Promise<void>
-  salvarConfiguracoes: (config: Partial<Configuracoes>) => Promise<void>
-  alterarStatusLead: (leadId: string, status: Lead['status']) => Promise<void>
-  salvarTabela: (tabela: TabelaPreco) => Promise<void>
 }
-
-// imports de tipos usados acima
-import type {
-  CondicaoPagamento,
-  Configuracoes,
-  GrupoFilho,
-  PoliticaComissao,
-  Produto,
-  TabelaPreco,
-} from '@/types'
 
 const SolarContext = createContext<SolarContextValue | null>(null)
 
@@ -95,27 +159,8 @@ const numeroDocumento = (tipo: Documento['tipo'], sequencia: number) => {
   return `${prefixos[tipo]}-${String(sequencia).padStart(4, '0')}`
 }
 
-const mensagemErro = (e: unknown) => {
-  if (e instanceof ClientResponseError) {
-    if (e.status === 400) {
-      const dados = e.response as { message?: string; data?: Record<string, { message?: string }> }
-      const campo = dados.data ? Object.values(dados.data)[0]?.message : undefined
-      return campo ? `${campo}.` : `${dados.message ?? 'Dados inválidos'}.`
-    }
-    if (e.status === 404) return 'Serviço não encontrado. Verifique a conexão com o banco.'
-    if (e.status === 0) return 'Sem conexão com o banco de dados. Tente novamente.'
-    return e.message || 'Erro inesperado no banco.'
-  }
-  return e instanceof Error ? e.message : 'Erro inesperado.'
-}
-export { mensagemErro }
-
-interface AvisoTipo {
-  mensagem: string
-}
-
 export function SolarProvider({ children }: { children: React.ReactNode }) {
-  const [dados, setDados] = useState<(SolarData & { configId?: string }) | null>(null)
+  const [dados, setDados] = useState<SolarData | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [erroCarregamento, setErroCarregamento] = useState('')
   const [sessao, setSessao] = useState<Sessao | null>(() => {
@@ -123,32 +168,25 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       if (!pb.authStore.isValid) return null
       const modelo = pb.authStore.record
       if (!modelo) return null
-      const expiraEm = pb.authStore.token ? DURACAO_SESSAO_MS + Date.now() : 0
       return {
-        perfil: (modelo.collectionId === pb.collection('_pb_users_auth_').collectionId
-          ? 'admin'
-          : 'vendedor') as Sessao['perfil'],
+        perfil: perfilDe(modelo.email),
         usuarioId: modelo.id,
-        nome: String(modelo.name ?? modelo.email ?? ''),
-        expiraEm,
+        nome: String(modelo.name || modelo.email || ''),
+        expiraEm: Date.now() + DURACAO_SESSAO_MS,
       }
     } catch {
       return null
     }
   })
-  const [avisosLidos, setAvisosLidos] = useState<string[]>(avisosLidosSalvos)
   const recarregarToken = useRef(0)
-  // marca de atualização: incrementada a cada mutação bem-sucedida
-  const [, setVersao] = useState(0)
 
   const carregar = useCallback(async () => {
     setCarregando(true)
     setErroCarregamento('')
     try {
-      const resultado = await carregarTudo()
-      setDados(resultado)
+      setDados(await carregarTudo())
     } catch (e) {
-      setErroCarregamento(mensagemErro(e))
+      setErroCarregamento(mensagemErroInterno(e))
     } finally {
       setCarregando(false)
     }
@@ -165,7 +203,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.style.setProperty('--brand-accent', dados.configuracoes.corAcento)
   }, [dados])
 
-  // sessão: watcher do authStore do PocketBase + expiração visual
+  // sessão: watcher do authStore do PocketBase + expiração visual de 8h
   useEffect(() => {
     const remover = pb.authStore.onChange(() => {
       if (!pb.authStore.isValid) {
@@ -174,15 +212,12 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       }
       const modelo = pb.authStore.record
       if (!modelo) return setSessao(null)
-      const admin = modelo.email?.startsWith('admin') ?? false
-      const expiraEm = Date.now() + DURACAO_SESSAO_MS
       setSessao({
-        perfil: admin ? 'admin' : 'vendedor',
+        perfil: perfilDe(modelo.email),
         usuarioId: modelo.id,
-        nome: String(modelo.name ?? modelo.email ?? ''),
-        expiraEm,
-        lembrar: pb.authStore.token ? true : undefined,
-      } as Sessao)
+        nome: String(modelo.name || modelo.email || ''),
+        expiraEm: Date.now() + DURACAO_SESSAO_MS,
+      })
     })
     return remover
   }, [])
@@ -190,7 +225,10 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!sessao) return
     const intervalo = window.setInterval(() => {
-      if (sessao.expiraEm <= Date.now()) setSessao(null)
+      if (sessao.expiraEm <= Date.now()) {
+        pb.authStore.clear()
+        setSessao(null)
+      }
     }, 30000)
     return () => window.clearInterval(intervalo)
   }, [sessao])
@@ -202,34 +240,28 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (usuario: string, senha: string, lembrar: boolean) => {
     const usuarioLimpo = usuario.trim().toLowerCase()
+    void lembrar
     try {
-      // login real contra a coleção de usuários do PocketBase
-      const autenticacao = await pb
-        .collection('users')
-        .authWithPassword(
-          usuarioLimpo.includes('@') ? usuarioLimpo : `${usuarioLimpo}@solar.demo`,
-          senha,
-        )
+      const email = usuarioLimpo.includes('@') ? usuarioLimpo : `${usuarioLimpo}@solar.demo`
+      const autenticacao = await pb.collection('users').authWithPassword(email, senha)
       const modelo = autenticacao.record
-      const admin = usuarioLimpo === 'admin'
       return {
         ok: true,
         mensagem: 'Login realizado com sucesso.',
         sessao: {
-          perfil: admin ? 'admin' : 'vendedor',
+          perfil: perfilDe(modelo.email),
           usuarioId: modelo.id,
-          nome: String(modelo.name ?? ''),
+          nome: String(modelo.name || modelo.email || ''),
           expiraEm: Date.now() + DURACAO_SESSAO_MS,
-        } as Sessao,
+        },
       }
     } catch (e) {
-      void lembrar
       return {
         ok: false,
         mensagem:
           e instanceof ClientResponseError && e.status === 400
             ? 'Usuário ou senha inválidos. Confira os dados e tente novamente.'
-            : mensagemErro(e),
+            : mensagemErroInterno(e),
       }
     }
   }, [])
@@ -239,22 +271,15 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     setSessao(null)
   }, [])
 
-  const vendedorAtual = () => {
-    const modelo = pb.authStore.record
-    if (!modelo) throw new Error('Sessão expirada. Faça login novamente.')
-    return modelo
-  }
-
-  /** resolve o vendedor (coleção vendedores) vinculado ao usuário autenticado */
   const resolverVendedor = () => {
-    const modelo = vendedorAtual()
-    const porEmail = dados?.vendedores.find((v) => v.email === modelo.email)
-    return porEmail
+    const modelo = pb.authStore.record
+    if (!modelo) return undefined
+    return dados?.vendedores.find((v) => v.email === modelo.email)
   }
 
   const criarLead = useCallback(
     async (campos: Omit<Lead, 'id' | 'data' | 'status'>) => {
-      const lead = await pb.collection('leads').create({
+      const registro = await pb.collection('leads').create({
         nome: campos.nome,
         empresa: campos.empresa,
         cnpjCpf: campos.cnpjCpf,
@@ -266,7 +291,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         data: new Date().toISOString(),
       })
       recarregar()
-      return mapearLeadSeguro(lead)
+      return mapearLead(registro)
     },
     [recarregar],
   )
@@ -285,7 +310,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         corpo,
         status: 'e-mail pretendido',
       })
-      return mapearNotificacaoSegura(registro)
+      return mapearNotificacao(registro)
     },
     [dados],
   )
@@ -297,20 +322,21 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       const config = dados.configId
         ? await pb.collection('configuracoesSite').getOne(dados.configId)
         : null
-      const seqAtual =
-        chave === 'orcamento'
-          ? Number(config?.sequenciaOrcamento ?? 0)
-          : chave === 'pedido'
-            ? Number(config?.sequenciaPedido ?? 0)
-            : Number(config?.sequenciaBonificacao ?? 0)
-      const sequencia = seqAtual + 1
+      const sequencia = (dados.sequencias[chave] ?? 0) + 1
       const documento: Documento = {
         ...campos,
         id: '',
         numero: numeroDocumento(campos.tipo, sequencia),
         dataCriacao: new Date().toISOString(),
       }
-      const comissao = calcularComissao(dados as never, documento)
+      const comissao = calcularComissao(
+        {
+          ...dados,
+          schemaVersion: 0,
+          atualizadoEm: '',
+        } satisfies SolarDatabase,
+        documento,
+      )
       if (comissao.bloqueio) throw new Error(comissao.bloqueio)
       documento.comissaoSnapshot = comissao
 
@@ -349,7 +375,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         pedidoOrigem: documento.pedidoOrigem ?? '',
         comissaoSnapshot: JSON.stringify(documento.comissaoSnapshot),
       })
-      // persiste a sequência
+      // persiste a sequência junto às configurações do site
       if (config) {
         const campo =
           chave === 'orcamento'
@@ -359,7 +385,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
               : { sequenciaBonificacao: sequencia }
         await pb.collection('configuracoesSite').update(config.id, campo)
       }
-      await registrarNotificacao(documento, 'criacao')
+      await registrarNotificacao({ ...documento, id: registro.id }, 'criacao')
       recarregar()
       return { ...documento, id: registro.id }
     },
@@ -413,11 +439,12 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       documentoId?: string
       documentoNumero?: string
     }) => {
-      const modelo = vendedorAtual()
+      const modelo = pb.authStore.record
+      if (!modelo) throw new Error('Sessão expirada. Faça login novamente.')
       const vendedor = resolverVendedor()
       const registro = await pb.collection('avisos').create({
         vendedorId: vendedor?.id ?? modelo.id,
-        vendedorNome: vendedor?.nome ?? String(modelo.name ?? ''),
+        vendedorNome: vendedor?.nome ?? String(modelo.name || ''),
         documentoId: campos.documentoId ?? '',
         documentoNumero: campos.documentoNumero ?? '',
         assunto: campos.assunto ?? '',
@@ -425,20 +452,15 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         lida: false,
       })
       recarregar()
-      return mapearAvisoSeguro(registro)
+      return mapearAviso(registro)
     },
-    [recarregar],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dados, recarregar],
   )
 
   const marcarAvisoLido = useCallback(
     async (avisoId: string) => {
       await pb.collection('avisos').update(avisoId, { lida: true })
-      setAvisosLidos((atual) => {
-        if (atual.includes(avisoId)) return atual
-        const proximo = [...atual, avisoId]
-        localStorage.setItem(AVISOS_KEY, localStorageKeyAvisos(proximo))
-        return proxo
-      })
       recarregar()
     },
     [recarregar],
@@ -465,9 +487,8 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         ativo: produto.ativo ?? true,
         criadoEm: produto.criadoEm ?? new Date().toISOString(),
       }
-      if (existente)
-        await pb.collection('produtos').update(idDo(existente.codigo, 'produtos'), carga)
-      else await pb.collection('produtos').create({ ...carga, id: novoId('prd') })
+      if (existente) await pb.collection('produtos').update(existente.id, carga)
+      else await pb.collection('produtos').create(carga)
       recarregar()
     },
     [dados, recarregar],
@@ -499,9 +520,8 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         cadastradoPorNome: cliente.cadastradoPorNome ?? '',
         cadastradoEm: cliente.cadastradoEm ?? new Date().toISOString(),
       }
-      if (existente)
-        await pb.collection('clientes').update(idDo(existente.codigo, 'clientes'), carga)
-      else await pb.collection('clientes').create({ ...carga, id: novoId('cli') })
+      if (existente) await pb.collection('clientes').update(existente.id, carga)
+      else await pb.collection('clientes').create(carga)
       recarregar()
     },
     [dados, recarregar],
@@ -522,7 +542,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         metaMensal: vendedor.metaMensal ?? 0,
       }
       if (existente) await pb.collection('vendedores').update(existente.id, carga)
-      else await pb.collection('vendedores').create({ ...carga, id: novoId('ven') })
+      else await pb.collection('vendedores').create(carga)
       recarregar()
     },
     [dados, recarregar],
@@ -539,14 +559,14 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         ativo: grupo.ativo ?? true,
       }
       if (existente) await pb.collection('gruposFilhos').update(existente.id, carga)
-      else await pb.collection('gruposFilhos').create({ ...carga, id: novoId('grp') })
+      else await pb.collection('gruposFilhos').create(carga)
       recarregar()
     },
     [dados, recarregar],
   )
 
   const salvarPolitica = useCallback(
-    async (politica: Partial<PoliticaComessao> & { nome: string }) => {
+    async (politica: Partial<PoliticaComissao> & { nome: string }) => {
       const existente = dados?.politicas.find((item) => item.id === politica.id)
       const carga = {
         nome: politica.nome,
@@ -559,7 +579,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         vigenciaInicio: politica.vigenciaInicio ?? '',
       }
       if (existente) await pb.collection('politicasComissao').update(existente.id, carga)
-      else await pb.collection('politicasComissao').create({ ...carga, id: novoId('pol') })
+      else await pb.collection('politicasComissao').create(carga)
       recarregar()
     },
     [dados, recarregar],
@@ -577,7 +597,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         observacoes: condicao.observacoes ?? '',
       }
       if (existente) await pb.collection('condicoesPagamento').update(existente.id, carga)
-      else await pb.collection('condicoesPagamento').create({ ...carga, id: novoId('cnd') })
+      else await pb.collection('condicoesPagamento').create(carga)
       recarregar()
     },
     [dados, recarregar],
@@ -600,32 +620,125 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     [recarregar],
   )
 
-  const salvarTabela = useCallback(async (tabela: TabelaPreco) => {
-    void tabela // tabelas de preço derivam de margens locais — sem coleção própria
-  }, [])
+  /** margens persistem como JSON no campo texto margensTabelas de configuracoesSite */
+  const salvarTabela = useCallback(
+    async (tabela: TabelaPreco) => {
+      if (!dados?.configId) throw new Error('Configurações ainda não carregadas.')
+      const config = await pb.collection('configuracoesSite').getOne(dados.configId)
+      const atuais = (JSON.parse(String(config.margensTabelas || 'null')) ?? {}) as Record<
+        string,
+        number
+      >
+      await pb.collection('configuracoesSite').update(dados.configId, {
+        margensTabelas: JSON.stringify({ ...atuais, [tabela.id]: tabela.margem }),
+      })
+      recarregar()
+    },
+    [dados, recarregar],
+  )
 
+  /** mutador persistente: aplica o rascunho nas coleções tocadas, como as páginas admin esperam */
+  const atualizarBanco = useCallback(
+    async (mutador: (rascunho: SolarData) => void | Promise<void>) => {
+      if (!dados) throw new Error('Base ainda carregando, tente de novo.')
+      const rascunho: SolarData = {
+        ...dados,
+        produtos: [...dados.produtos],
+        clientes: [...dados.clientes],
+        vendedores: [...dados.vendedores],
+        politicas: [...dados.politicas],
+        gruposFilhos: [...dados.gruposFilhos],
+        condicoes: [...dados.condicoes],
+        documentos: [...dados.documentos],
+        leads: [...dados.leads],
+        notificacoes: [...dados.notificacoes],
+        avisos: [...dados.avisos],
+        configuracoes: { ...dados.configuracoes },
+        sequencias: { ...dados.sequencias },
+        tabelas: dados.tabelas.map((t) => ({ ...t })),
+      }
+      await mutador(rascunho)
+      // detecta o que a mutação tocou e persiste cada área
+      const tarefas: Promise<unknown>[] = []
+      const trocou = <T extends { id: string }>(de: T[], para: T[]) =>
+        JSON.stringify(de) !== JSON.stringify(para)
+      if (trocou(dados.produtos, rascunho.produtos))
+        tarefas.push(
+          sincronizar('produtos', 'codigo', dados.produtos, rascunho.produtos, salvarProduto),
+        )
+      if (trocou(dados.clientes, rascunho.clientes))
+        tarefas.push(
+          sincronizar('clientes', 'codigo', dados.clientes, rascunho.clientes, salvarCliente),
+        )
+      if (trocou(dados.vendedores, rascunho.vendedores))
+        tarefas.push(
+          sincronizar('vendedores', 'id', dados.vendedores, rascunho.vendedores, salvarVendedor),
+        )
+      if (trocou(dados.politicas, rascunho.politicas))
+        tarefas.push(
+          sincronizar(
+            'politicasComissao',
+            'id',
+            dados.politicas,
+            rascunho.politicas,
+            salvarPolitica,
+          ),
+        )
+      if (trocou(dados.gruposFilhos, rascunho.gruposFilhos))
+        tarefas.push(
+          sincronizar('gruposFilhos', 'id', dados.gruposFilhos, rascunho.gruposFilhos, salvarGrupo),
+        )
+      if (trocou(dados.condicoes, rascunho.condicoes))
+        tarefas.push(
+          sincronizar(
+            'condicoesPagamento',
+            'id',
+            dados.condicoes,
+            rascunho.condicoes,
+            salvarCondicao,
+          ),
+        )
+      if (trocou(dados.leads, rascunho.leads)) {
+        // leads mudam só de status aqui: persiste cada um que divergiu
+        for (const lead of rascunho.leads) {
+          const antes = dados.leads.find((item) => item.id === lead.id)
+          if (antes && antes.status !== lead.status)
+            tarefas.push(pb.collection('leads').update(lead.id, { status: lead.status }))
+        }
+      }
+      if (trocou(dados.tabelas, rascunho.tabelas))
+        for (const tabela of rascunho.tabelas) tarefas.push(salvarTabela(tabela))
+      if (JSON.stringify(dados.configuracoes) !== JSON.stringify(rascunho.configuracoes))
+        tarefas.push(salvarConfiguracoes(rascunho.configuracoes))
+      await Promise.all(tarefas)
+      await carregar()
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      dados,
+      salvarProduto,
+      salvarCliente,
+      salvarVendedor,
+      salvarPolitica,
+      salvarGrupo,
+      salvarCondicao,
+      salvarConfiguracoes,
+      salvarTabela,
+      carregar,
+    ],
+  )
+
+  const base = dados ?? BANCO_VAZIO
+  const produtosVendedorMemo = useMemo(() => produtosSegurosParaVendedor(base), [base])
   const valor = useMemo<SolarContextValue>(() => {
-    const base = dados ?? {
-      produtos: [],
-      clientes: [],
-      vendedores: [],
-      politicas: [],
-      gruposFilhos: [],
-      condicoes: [],
-      documentos: [],
-      leads: [],
-      notificacoes: [],
-      avisos: [],
-      configuracoes: CONFIG_PADRAO,
-      sequencias: { orcamento: 0, pedido: 0, bonificacao: 0 },
-    }
     return {
       banco: base,
       carregando,
       erroCarregamento,
       recarregar,
       sessao,
-      produtosVendedor: produtosVendedorDe(base),
+      produtosVendedor: produtosVendedorMemo,
+      atualizarBanco,
       login,
       logout,
       criarLead,
@@ -651,6 +764,8 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     erroCarregamento,
     recarregar,
     sessao,
+    produtosVendedorMemo,
+    atualizarBanco,
     login,
     logout,
     criarLead,
@@ -674,6 +789,32 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
   return <SolarContext.Provider value={valor}>{children}</SolarContext.Provider>
 }
 
+const perfilDe = (email?: string): Sessao['perfil'] => {
+  const e = (email ?? '').trim().toLowerCase()
+  if (e.startsWith('admin') || e === 'gestor@solaratacado.com.br') return 'admin'
+  return 'vendedor'
+}
+
+/** sincroniza uma lista: atualiza os existentes e cria os novos (por chave de negócio) */
+const sincronizar = async <T extends { id: string }>(
+  colecao: string,
+  chave: 'id' | 'codigo',
+  antes: T[],
+  depois: T[],
+  persistir: (item: T) => Promise<void>,
+) => {
+  const novos = depois.filter((item) => !antes.some((antigo) => antigo[chave] === item[chave]))
+  const alterados = depois.filter((item) => {
+    const antigo = antes.find((a) => a[chave] === item[chave])
+    return antigo && JSON.stringify(antigo) !== JSON.stringify(item)
+  })
+  for (const item of novos) await persistir(item)
+  for (const item of alterados) {
+    if (!novos.includes(item)) await persistir(item)
+  }
+  void colecao
+}
+
 export const useSolar = () => {
   const contexto = useContext(SolarContext)
   if (!contexto) throw new Error('useSolar precisa estar dentro de SolarProvider.')
@@ -691,18 +832,15 @@ export const useDadosVendedor = () => {
     notificarDocumento,
     enviarAviso,
   } = useSolar()
-  const vendedor = banco.vendedores.find((item) => item.email === sessaoEmail())
+  const emailSessao = pb.authStore.record?.email ?? ''
+  const vendedor = banco.vendedores.find((item) => item.email === emailSessao)
   return {
     vendedor,
     produtos: produtosVendedor,
     clientes: banco.clientes.filter((item) => item.vendedorPrincipal === vendedor?.id),
     documentos: banco.documentos.filter((item) => item.vendedorId === vendedor?.id),
     condicoes: banco.condicoes.filter((item) => item.ativo),
-    tabelas: [
-      { id: 1 as const, nome: 'Tabela 1' },
-      { id: 2 as const, nome: 'Tabela 2' },
-      { id: 3 as const, nome: 'Tabela 3' },
-    ],
+    tabelas: banco.tabelas,
     configuracaoComercial: {
       pisoNegociacaoPercentual: banco.configuracoes.pisoNegociacaoPercentual,
       limiteBonificacao: banco.configuracoes.limiteBonificacao,
@@ -717,22 +855,3 @@ export const useDadosVendedor = () => {
 
 export const linkWhatsapp = (numero: string, mensagem: string) =>
   `https://wa.me/${somenteDigitos(numero)}?text=${encodeURIComponent(mensagem)}`
-
-// ------------------------- helpers de mapeamento/id -------------------------
-const mapearLeadSeguro = (r: unknown) => r
-const mapearNotificacaoSegura = (r: unknown) => r
-const mapearAvisoSeguro = ativo
-function ativo(r: unknown) {
-  return r
-}
-const idDo = (codigo: string, colecao: string) => {
-  void colecao
-  return codigo
-}
-const novoId = (prefixo: string) => {
-  void prefixo
-  return ''
-}
-const localStorageKeyAvisos = (lista: string[]) => JSON.stringify(lista)
-const sessaoEmail = () => pb.authStore.record?.email ?? ''
-const proxo = undefined

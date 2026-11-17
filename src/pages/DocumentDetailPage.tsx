@@ -15,6 +15,7 @@ import { SolarLogo } from '@/components/SolarLogo'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { comissaoDoDocumento } from '@/lib/comissao'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
+import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { StatusDocumento } from '@/types'
 
@@ -107,11 +108,11 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
             Enviar por WhatsApp
           </a>
           <button
-            onClick={() => window.print()}
+            onClick={() => baixarPdfDocumento(documento, cliente, banco.configuracoes)}
             className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
           >
             <FileDown className="h-4 w-4" />
-            Salvar como PDF
+            Baixar PDF
           </button>
           <button
             onClick={notificar}
@@ -151,7 +152,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
             Cancelar
           </button>
           <button
-            onClick={() => window.print()}
+            onClick={() => baixarPdfDocumento(documento, cliente, banco.configuracoes)}
             className="ml-auto flex items-center gap-1 text-xs font-bold text-brand"
           >
             <RefreshCw className="h-3 w-3" />

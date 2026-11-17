@@ -467,6 +467,7 @@ const pais: Record<string, string> = {
 }
 
 const produtos: Produto[] = catalogo.map((item, indice) => ({
+  id: `p${String(indice + 1).padStart(3, '0')}`,
   codigo: item[0],
   descricao: item[1].toUpperCase(),
   observacao: `Linha profissional ${pais[item[3]].toLowerCase()}, indicada para obras e manutenção.`,
@@ -502,6 +503,7 @@ const clientes: Cliente[] = Array.from({ length: 12 }, (_, indice) => {
   ]
   const vendedor = ['v001', 'v002', 'v003', 'v004'][indice % 4]
   return {
+    id: `c${String(indice + 1).padStart(3, '0')}`,
     codigo: `C${String(indice + 1).padStart(3, '0')}`,
     fantasia: `${nomes[indice]} ${cidades[indice % cidades.length]}`,
     razaoSocial: `${nomes[indice]} Materiais para Construção Ltda.`,
