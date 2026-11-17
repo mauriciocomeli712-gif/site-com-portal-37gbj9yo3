@@ -86,6 +86,7 @@ const lista = async <T>(
 }
 
 export const mapearProduto = (r: RecordModel): Produto => ({
+  id: r.id,
   codigo: texto(r.codigo),
   descricao: texto(r.descricao),
   observacao: texto(r.observacao),
@@ -104,6 +105,7 @@ export const mapearProduto = (r: RecordModel): Produto => ({
 })
 
 export const mapearCliente = (r: RecordModel): Cliente => ({
+  id: r.id,
   codigo: texto(r.codigo),
   fantasia: texto(r.fantasia),
   razaoSocial: texto(r.razaoSocial),
@@ -331,7 +333,7 @@ export async function carregarTudo(): Promise<SolarData> {
       bonificacao: numero(configRegistro?.sequenciaBonificacao, 0),
     },
     configId: configRegistro?.id,
-  } as SolarData & { configId?: string }
+  } as SolarData
 }
 
-export type SolarDataComId = SolarData & { configId?: string }
+export type SolarDataComId = SolarData

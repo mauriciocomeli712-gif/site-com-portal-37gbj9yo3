@@ -5,6 +5,7 @@ export type TipoPolitica = 'fixa_venda' | 'sobre_tabela' | 'sobre_grupo_filho'
 export type Unidade = 'UN' | 'PC' | 'CX' | 'PCT' | 'MT' | 'KG' | 'M2'
 
 export interface Produto {
+  id: string
   codigo: string
   descricao: string
   observacao: string
@@ -27,6 +28,7 @@ export type ProdutoVendedor = Omit<Produto, 'custo' | 'precoOferta'> & {
 }
 
 export interface Cliente {
+  id: string
   codigo: string
   fantasia: string
   razaoSocial: string
@@ -187,13 +189,14 @@ export interface Notificacao {
 
 export interface Aviso {
   id: string
+  /** data ISO de leitura; ausente = não lido (indicador no painel do admin). */
+  lidoEm?: string
   vendedorId: string
   vendedorNome: string
   documentoId?: string
   documentoNumero?: string
   assunto?: string
   mensagem: string
-  lida: boolean
   data: string
 }
 
