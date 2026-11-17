@@ -189,8 +189,8 @@ export interface Notificacao {
 
 export interface Aviso {
   id: string
-  /** data ISO de leitura; ausente = não lido (indicador no painel do admin). */
-  lidoEm?: string
+  /** lida = false (ou ausente) gera o indicador de não lidos no painel do admin. */
+  lida: boolean
   vendedorId: string
   vendedorNome: string
   documentoId?: string
