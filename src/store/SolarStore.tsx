@@ -150,6 +150,7 @@ interface SolarContextValue {
   }) => Promise<Aviso>
   marcarAvisoLido: (avisoId: string) => Promise<void>
   salvarPolitica: (politica: Partial<PoliticaComissao> & { nome: string }) => Promise<void>
+  salvarLogo: (arquivo: File | null) => Promise<void>
 }
 
 const SolarContext = createContext<SolarContextValue | null>(null)
@@ -599,7 +600,26 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
   const salvarConfiguracoes = useCallback(
     async (config: Partial<Configuracoes>) => {
       if (!dados?.configId) throw new Error('Configurações ainda não carregadas.')
-      await pb.collection('configuracoesSite').update(dados.configId, config)
+      // logo/logoArquivo não são gravados aqui: passam pelo upload de arquivo nativo (salvarLogo)
+      const { logo: _logo, logoArquivo: _logoArquivo, ...carga } = config
+      void _logo
+      void _logoArquivo
+      await pb.collection('configuracoesSite').update(dados.configId, carga)
+      recarregar()
+    },
+    [dados, recarregar],
+  )
+
+  /** Upload da logo como arquivo nativo do PocketBase (FormData), substituindo a anterior. */
+  const salvarLogo = useCallback(
+    async (arquivo: File | null) => {
+      if (!dados?.configId) throw new Error('Configurações ainda não carregadas.')
+      const form = new FormData()
+      if (arquivo) {
+        if (arquivo.size > 2_000_000) throw new Error('A logo deve ter no máximo 2 MB.')
+        form.append('logoArquivo', arquivo)
+      }
+      await pb.collection('configuracoesSite').update(dados.configId, form)
       recarregar()
     },
     [dados, recarregar],
@@ -774,6 +794,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       salvarPolitica,
       salvarCondicao,
       salvarConfiguracoes,
+      salvarLogo,
       alterarStatusLead,
       salvarTabela,
     }
@@ -801,6 +822,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     salvarPolitica,
     salvarCondicao,
     salvarConfiguracoes,
+    salvarLogo,
     alterarStatusLead,
     salvarTabela,
   ])

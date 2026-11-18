@@ -7,16 +7,40 @@ import { useSolar } from '@/store/SolarStore'
 import type { Configuracoes } from '@/types'
 
 export default function AdminSettingsPage() {
-  const { banco, atualizarBanco } = useSolar()
+  const { banco, atualizarBanco, salvarLogo } = useSolar()
   const [config, setConfig] = useState<Configuracoes>(banco.configuracoes)
   const [salvo, setSalvo] = useState(false)
+  const [erroLogo, setErroLogo] = useState('')
+  const [enviandoLogo, setEnviandoLogo] = useState(false)
   const alterar = (campo: keyof Configuracoes, valor: string | number) =>
     setConfig((atual) => ({ ...atual, [campo]: valor }))
-  const carregarLogo = (arquivo: File) => {
-    if (arquivo.size > 2_000_000) return alert('A logo deve ter no máximo 2 MB.')
-    const leitor = new FileReader()
-    leitor.onload = () => alterar('logo', String(leitor.result))
-    leitor.readAsDataURL(arquivo)
+  /** A logo é enviada como arquivo nativo do PocketBase (campo file `logoArquivo`). */
+  const carregarLogo = async (arquivo: File) => {
+    setErroLogo('')
+    setEnviandoLogo(true)
+    try {
+      await salvarLogo(arquivo)
+      setSalvo(true)
+      window.setTimeout(() => setSalvo(false), 3000)
+    } catch (e) {
+      setErroLogo(e instanceof Error ? e.message : 'Não foi possível enviar a logo.')
+    } finally {
+      setEnviandoLogo(false)
+    }
+  }
+  const removerLogo = async () => {
+    setErroLogo('')
+    setEnviandoLogo(true)
+    try {
+      await salvarLogo(null)
+      alterar('logo', undefined)
+      setSalvo(true)
+      window.setTimeout(() => setSalvo(false), 3000)
+    } catch (e) {
+      setErroLogo(e instanceof Error ? e.message : 'Não foi possível remover a logo.')
+    } finally {
+      setEnviandoLogo(false)
+    }
   }
   const salvar = () => {
     if (!config.nomeFantasia || !config.emailGestor || !/^\S+@\S+\.\S+$/.test(config.emailGestor))
@@ -157,20 +181,33 @@ export default function AdminSettingsPage() {
           <section className="surface p-5">
             <h2 className="font-bold text-brand">Logo da empresa</h2>
             <div className="mt-4 grid min-h-40 place-items-center rounded-lg border border-dashed bg-slate-50 p-5">
-              <SolarLogo src={config.logo} className="h-28 w-full" />
+              <SolarLogo src={banco.configuracoes.logo} className="h-28 w-full" />
             </div>
-            <label className="mt-4 flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-4 py-3 text-sm font-bold text-brand">
+            {erroLogo && (
+              <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {erroLogo}
+              </p>
+            )}
+            <label
+              className={`mt-4 flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-4 py-3 text-sm font-bold text-brand ${enviandoLogo ? 'pointer-events-none opacity-60' : ''}`}
+            >
               <ImageUp className="h-4 w-4" />
-              Enviar nova logo
+              {enviandoLogo ? 'Enviando…' : 'Enviar nova logo'}
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/svg+xml"
+                accept="image/png,image/jpeg,image/svg+xml,image/webp"
                 className="sr-only"
-                onChange={(e) => e.target.files?.[0] && carregarLogo(e.target.files[0])}
+                disabled={enviandoLogo}
+                onChange={(e) => {
+                  const arquivo = e.target.files?.[0]
+                  e.target.value = ''
+                  if (arquivo) void carregarLogo(arquivo)
+                }}
               />
             </label>
             <button
-              onClick={() => alterar('logo', '')}
+              onClick={() => void removerLogo()}
+              disabled={enviandoLogo}
               className="mt-2 w-full text-xs font-bold text-slate-500"
             >
               Usar logo Solar padrão

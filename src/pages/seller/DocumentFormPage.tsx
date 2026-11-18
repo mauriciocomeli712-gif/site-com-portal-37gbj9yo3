@@ -264,7 +264,7 @@ export default function DocumentFormPage({
                       <img
                         src={produto.imagem}
                         alt=""
-                        className="h-10 w-10 rounded border object-contain"
+                        className="h-10 w-10 flex-none rounded border object-cover"
                       />
                       <span className="min-w-0 flex-1">
                         <strong className="block text-xs text-brand">{produto.codigo}</strong>

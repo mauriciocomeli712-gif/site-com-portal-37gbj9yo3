@@ -94,7 +94,7 @@ export default function PriceLookupPage() {
                       <img
                         src={produto.imagem}
                         alt=""
-                        className="h-12 w-12 rounded-lg border object-contain"
+                        className="h-12 w-12 flex-none rounded-lg border object-cover"
                       />
                       <div>
                         <p className="font-mono text-xs text-slate-400">{produto.codigo}</p>

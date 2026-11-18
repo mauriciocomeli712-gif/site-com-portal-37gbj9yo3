@@ -48,27 +48,27 @@ export default function ProductPage() {
           <div className="order-2 flex gap-3 sm:order-1 sm:flex-col">
             <button
               onClick={() => setImagem(produto.imagem)}
-              className="aspect-square w-20 overflow-hidden rounded-lg border-2 border-[var(--brand-accent)] p-1"
+              className="aspect-square w-20 overflow-hidden rounded-lg border-2 border-[var(--brand-accent)]"
             >
               <img
                 src={produto.imagem}
                 alt="Miniatura principal"
-                className="h-full w-full object-contain"
+                className="h-full w-full object-cover"
               />
             </button>
             <button
               onClick={() => setImagem(produto.imagem)}
-              className="aspect-square w-20 overflow-hidden rounded-lg border p-2"
+              className="aspect-square w-20 overflow-hidden rounded-lg border"
             >
               <img
                 src={produto.imagem}
                 alt="Miniatura alternativa"
-                className="h-full w-full object-contain opacity-75"
+                className="h-full w-full object-cover opacity-75"
               />
             </button>
           </div>
-          <div className="order-1 aspect-square overflow-hidden rounded-lg bg-slate-50 p-6 sm:order-2">
-            <img src={imagem} alt={produto.descricao} className="h-full w-full object-contain" />
+          <div className="order-1 aspect-square overflow-hidden rounded-lg bg-slate-50 sm:order-2">
+            <img src={imagem} alt={produto.descricao} className="h-full w-full object-cover" />
           </div>
         </div>
         <div className="flex flex-col justify-center">

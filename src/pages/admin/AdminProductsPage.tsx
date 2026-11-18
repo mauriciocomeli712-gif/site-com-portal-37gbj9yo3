@@ -356,7 +356,7 @@ export default function AdminProductsPage() {
                       <img
                         src={item.imagem}
                         alt=""
-                        className="h-11 w-11 rounded border object-contain"
+                        className="h-11 w-11 flex-none rounded border object-cover"
                       />
                       <div>
                         <strong className="text-brand">{item.codigo}</strong>

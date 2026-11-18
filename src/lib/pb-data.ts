@@ -240,7 +240,10 @@ const mapearConfiguracoes = (r: RecordModel): Configuracoes => ({
   nomeFantasia: texto(r.nomeFantasia),
   razaoSocial: texto(r.razaoSocial),
   cnpj: texto(r.cnpj),
-  logo: texto(r.logo) || undefined,
+  // logoArquivo é campo file nativo: exposto como URL pública do PocketBase;
+  // `logo` (url legado) fica como fallback quando preenchido.
+  logo: texto(r.logo) || (r.logoArquivo ? pb.files.getURL(r, String(r.logoArquivo)) : undefined),
+  logoArquivo: r.logoArquivo ? String(r.logoArquivo) : undefined,
   corPrimaria: texto(r.corPrimaria, '#0F2A47'),
   corAcento: texto(r.corAcento, '#EA580C'),
   telefones: texto(r.telefones),

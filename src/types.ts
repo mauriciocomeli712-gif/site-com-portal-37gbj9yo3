@@ -204,7 +204,10 @@ export interface Configuracoes {
   nomeFantasia: string
   razaoSocial: string
   cnpj: string
+  /** URL pronta da logo (campo file `logoArquivo` resolvido, ou url legado `logo`). */
   logo?: string
+  /** Nome do arquivo enviado no campo file `logoArquivo` (PocketBase). */
+  logoArquivo?: string
   corPrimaria: string
   corAcento: string
   telefones: string

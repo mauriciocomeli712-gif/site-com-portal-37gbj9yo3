@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-17T21:39:26.085Z",
+  "generatedAt": "2026-11-18T12:44:34.880Z",
   "collections": [
     {
       "name": "users",
@@ -790,6 +790,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "logoArquivo",
+          "type": "file",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
