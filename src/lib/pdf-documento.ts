@@ -6,8 +6,14 @@ const AZUL = [15, 42, 71] as const
 const LARANJA = [234, 88, 12] as const
 const CINZA = [100, 116, 139] as const
 const CLARO = [241, 245, 249] as const
+const ZEBRA = [246, 248, 251] as const
+const BORDA = [226, 232, 240] as const
+const TEXTO = [30, 41, 59] as const
 
 type Rgb = readonly [number, number, number] | readonly number[]
+
+const MARGEM = 14
+const ALTURA_RODAPE = 22 // reserva fixa: nada é desenhado abaixo de altura - ALTURA_RODAPE
 
 const desenharTelhado = (doc: jsPDF, x: number, y: number) => {
   // fallback da marca "SOLAR": telhado laranja sobre a letra O em um wordmark azul
@@ -80,22 +86,75 @@ const desenharLogo = async (doc: jsPDF, url: string, x: number, yBase: number) =
   }
 }
 
-const linhaRodape = (doc: jsPDF, config: Configuracoes) => {
+const rodapeInstitucional = (doc: jsPDF, config: Configuracoes) => {
   const altura = doc.internal.pageSize.getHeight()
   const largura = doc.internal.pageSize.getWidth()
   doc.setDrawColor(...LARANJA)
   doc.setLineWidth(0.8)
-  doc.line(14, altura - 16, largura - 14, altura - 16)
+  doc.line(MARGEM, altura - ALTURA_RODAPE + 4, largura - MARGEM, altura - ALTURA_RODAPE + 4)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(7.5)
   doc.setTextColor(...CINZA)
-  doc.text(`${config.nomeFantasia} · ${config.telefones} · ${config.emailGestor}`, 14, altura - 11)
+  doc.text(
+    `${config.nomeFantasia} · ${config.telefones} · ${config.emailGestor}`,
+    MARGEM,
+    altura - ALTURA_RODAPE + 9,
+  )
   doc.text(
     `${config.endereco}, ${config.numero} — ${config.cidade}/${config.uf} · CEP ${config.cep}`,
-    14,
-    altura - 7.5,
+    MARGEM,
+    altura - ALTURA_RODAPE + 13,
   )
 }
+
+const rodapePaginacao = (doc: jsPDF, totalPaginas: number) => {
+  // desenhada por último, quando o total de páginas já é conhecido
+  const altura = doc.internal.pageSize.getHeight()
+  const largura = doc.internal.pageSize.getWidth()
+  const atual = doc.getCurrentPageInfo().pageNumber
+  if (totalPaginas <= 1) return
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(7.5)
+  doc.setTextColor(...CINZA)
+  doc.text(`Página ${atual} de ${totalPaginas}`, largura - MARGEM, altura - 7, { align: 'right' })
+}
+
+/** Rodapé completo de uma página já fechada (institucional + numeração, quando houver). */
+const fecharPagina = (doc: jsPDF, config: Configuracoes, totalPaginas: number) => {
+  rodapeInstitucional(doc, config)
+  rodapePaginacao(doc, totalPaginas)
+}
+
+interface Coluna {
+  rotulo: string
+  x: number
+  alinhar: 'left' | 'right'
+}
+
+const colunasDe = (larguraUtil: number): Coluna[] => {
+  const direita = MARGEM + larguraUtil - 2
+  return [
+    { rotulo: 'CÓDIGO', x: MARGEM + 2, alinhar: 'left' },
+    { rotulo: 'DESCRIÇÃO', x: MARGEM + 20, alinhar: 'left' },
+    { rotulo: 'QTD', x: direita - 46, alinhar: 'right' },
+    { rotulo: 'PREÇO UNIT.', x: direita - 24, alinhar: 'right' },
+    { rotulo: 'SUBTOTAL', x: direita, alinhar: 'right' },
+  ]
+}
+
+const cabecalhoTabela = (doc: jsPDF, y: number, larguraUtil: number) => {
+  doc.setFillColor(...AZUL)
+  doc.rect(MARGEM, y, larguraUtil, 8, 'F')
+  doc.setTextColor(255, 255, 255)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(7.5)
+  colunasDe(larguraUtil).forEach((coluna) =>
+    doc.text(coluna.rotulo, coluna.x, y + 5.3, { align: coluna.alinhar }),
+  )
+  return y + 8
+}
+
+const limiteY = (doc: jsPDF) => doc.internal.pageSize.getHeight() - ALTURA_RODAPE
 
 export const gerarPdfDocumento = async (
   documento: Documento,
@@ -104,17 +163,18 @@ export const gerarPdfDocumento = async (
 ) => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const largura = doc.internal.pageSize.getWidth()
+  const larguraUtil = largura - MARGEM * 2
 
   // ---------- cabeçalho ----------
   doc.setFillColor(...AZUL)
   doc.rect(0, 0, largura, 34, 'F')
   doc.setFillColor(...LARANJA)
   doc.rect(0, 34, largura, 1.6, 'F')
-  await desenharLogo(doc, config.logo, 14, 28)
+  await desenharLogo(doc, config.logo, MARGEM, 28)
   doc.setFontSize(8)
   doc.setTextColor(203, 213, 225)
   doc.setFont('helvetica', 'bold')
-  doc.text('ATACADO DA CONSTRUÇÃO', 14, 25.5)
+  doc.text('ATACADO DA CONSTRUÇÃO', MARGEM, 25.5)
   doc.setFontSize(16)
   doc.setTextColor(255, 255, 255)
   const titulo =
@@ -123,123 +183,124 @@ export const gerarPdfDocumento = async (
       : documento.tipo === 'pedido'
         ? 'PEDIDO'
         : 'BONIFICAÇÃO'
-  doc.text(titulo, largura - 14, 19, { align: 'right' })
+  doc.text(titulo, largura - MARGEM, 19, { align: 'right' })
   doc.setFontSize(9.5)
   doc.setFont('helvetica', 'normal')
-  doc.text(documento.numero, largura - 14, 25.5, { align: 'right' })
+  doc.text(documento.numero, largura - MARGEM, 25.5, { align: 'right' })
 
-  // ---------- dados ----------
-  let y = 46
-  const colunaEsquerda = 14
-  const colunaDireita = largura / 2 + 6
-
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.setTextColor(...AZUL)
-  doc.text('DADOS DO CLIENTE', colunaEsquerda, y)
-  doc.text('DADOS DA SOLAR', colunaDireita, y)
-  y += 1.5
-  doc.setDrawColor(...CLARO)
-  doc.setLineWidth(0.4)
-  doc.line(colunaEsquerda, y, colunaEsquerda + 78, y)
-  doc.line(colunaDireita, y, colunaDireita + 78, y)
-  y += 5.5
-
-  const par = (rotulo: string, valor: string, x: number) => {
+  // ---------- caixas cliente / vendedor ----------
+  let y = 44
+  const alturaCaixa = 40
+  const meiaCaixa = larguraUtil / 2 - 2
+  const caixa = (x: number, titulo: string) => {
+    doc.setFillColor(...CLARO)
+    doc.roundedRect(x, y, meiaCaixa, alturaCaixa, 1.5, 1.5, 'F')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.setTextColor(...AZUL)
+    doc.text(titulo, x + 4, y + 6)
+    doc.setDrawColor(...LARANJA)
+    doc.setLineWidth(0.6)
+    doc.line(x + 4, y + 8, x + 4 + 14, y + 8)
+    return y + 13
+  }
+  const par = (rotulo: string, valor: string, x: number, yAtual: number) => {
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(7.5)
+    doc.setFontSize(6.8)
     doc.setTextColor(...CINZA)
-    doc.text(rotulo.toUpperCase(), x, y)
-    doc.setFontSize(9)
-    doc.setTextColor(30, 41, 59)
-    doc.text(valor || '—', x, y + 4.2)
-    y += 10
+    doc.text(rotulo.toUpperCase(), x, yAtual)
+    doc.setFontSize(8.5)
+    doc.setTextColor(...TEXTO)
+    doc.text(valor || '—', x, yAtual + 3.8)
+    return yAtual + 8.8
   }
 
-  const yInicial = y
-  par('Cliente', cliente?.fantasia ?? documento.clienteId, colunaEsquerda)
-  par('CNPJ/CPF', cliente?.cnpjCpf ?? '—', colunaEsquerda)
-  par(
+  let yc = caixa(MARGEM, 'DADOS DO CLIENTE')
+  yc = par('Cliente', cliente?.fantasia ?? documento.clienteId, MARGEM + 4, yc)
+  yc = par('CNPJ/CPF', cliente?.cnpjCpf ?? '—', MARGEM + 4, yc)
+  yc = par(
     'Endereço',
     [cliente?.endereco, cliente?.numero, cliente?.cidade, cliente?.uf].filter(Boolean).join(', ') ||
       '—',
-    colunaEsquerda,
+    MARGEM + 4,
+    yc,
   )
-  par('Contato', cliente?.nomeComprador ?? '—', colunaEsquerda)
+  yc = par('Contato', cliente?.nomeComprador ?? '—', MARGEM + 4, yc)
 
-  y = yInicial
-  par('Razão social', config.razaoSocial, colunaDireita)
-  par('CNPJ', config.cnpj, colunaDireita)
-  par('Telefones', config.telefones, colunaDireita)
-  par('E-mail do gestor', config.emailGestor, colunaDireita)
+  const xDir = MARGEM + larguraUtil / 2 + 2
+  let yv = caixa(xDir, 'DADOS DA SOLAR')
+  yv = par('Razão social', config.razaoSocial, xDir + 4, yv)
+  yv = par('CNPJ', config.cnpj, xDir + 4, yv)
+  yv = par('Telefones', config.telefones, xDir + 4, yv)
+  yv = par('E-mail do gestor', config.emailGestor, xDir + 4, yv)
 
-  // metadados
-  y = Math.max(y, yInicial + 40) + 2
+  // ---------- faixa de metadados ----------
+  y += alturaCaixa + 5
+  const yMeta = y
+  const alturaMeta = 9
   doc.setFillColor(...CLARO)
-  doc.roundedRect(14, y, largura - 28, 10, 1.5, 1.5, 'F')
+  doc.roundedRect(MARGEM, yMeta, larguraUtil, alturaMeta, 1.5, 1.5, 'F')
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...AZUL)
-  doc.text(`Emissão: ${dataBR(documento.dataCriacao)}`, 18, y + 6.2)
-  doc.text(`Vendedor: ${documento.vendedorId}`, 78, y + 6.2)
-  doc.text(`Tabela de preço: ${documento.tabelaPreco}`, 118, y + 6.2)
-  doc.text(`Status: ${documento.status}`, largura - 18, y + 6.2, { align: 'right' })
+  doc.text(`Emissão: ${dataBR(documento.dataCriacao)}`, MARGEM + 4, yMeta + 5.8)
+  doc.text(`Vendedor: ${documento.vendedorId}`, MARGEM + 62, yMeta + 5.8)
+  doc.text(`Tabela de preço: ${documento.tabelaPreco}`, MARGEM + 102, yMeta + 5.8)
+  doc.text(`Status: ${documento.status}`, MARGEM + larguraUtil - 4, yMeta + 5.8, { align: 'right' })
 
   // ---------- tabela de itens ----------
-  y += 18
+  y = yMeta + alturaMeta + 8
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
   doc.setTextColor(...AZUL)
-  doc.text('ITENS', 14, y)
-  y += 3
-  doc.setFillColor(...AZUL)
-  doc.rect(14, y, largura - 28, 7, 'F')
-  doc.setTextColor(255, 255, 255)
-  doc.setFontSize(7.5)
-  const colunas = [
-    { rotulo: 'CÓDIGO', x: 16, alinhar: 'left' as const },
-    { rotulo: 'DESCRIÇÃO', x: 34, alinhar: 'left' as const },
-    { rotulo: 'QTD', x: 116, alinhar: 'right' as const },
-    { rotulo: 'PREÇO UNIT.', x: 140, alinhar: 'right' as const },
-    { rotulo: 'SUBTOTAL', x: 162, alinhar: 'right' as const },
-  ]
-  const textoColuna = (coluna: (typeof colunas)[number], valor: string) =>
-    doc.text(valor, coluna.x, y + 4.8, { align: coluna.alinhar })
-  colunas.forEach((coluna) => textoColuna(coluna, coluna.rotulo))
-  y += 7
+  doc.text('ITENS', MARGEM, y)
+  y += 4
+
+  const colunas = colunasDe(larguraUtil)
+  const larguraDesc = larguraUtil - 98
+  y = cabecalhoTabela(doc, y, larguraUtil)
 
   doc.setFont('helvetica', 'normal')
+  const desenharLinha = (indice: number, item: (typeof documento.itens)[number]) => {
+    const alturaLinha = 7.5
+    if (indice % 2 === 1) {
+      doc.setFillColor(...ZEBRA)
+      doc.rect(MARGEM, y, larguraUtil, alturaLinha, 'F')
+    }
+    // bordas sutis entre as linhas
+    doc.setDrawColor(...BORDA)
+    doc.setLineWidth(0.2)
+    doc.line(MARGEM, y + alturaLinha, MARGEM + larguraUtil, y + alturaLinha)
+    doc.setFontSize(8)
+    doc.setTextColor(...TEXTO)
+    doc.text(item.codigo, MARGEM + 2, y + 5)
+    doc.text(doc.splitTextToSize(item.descricao, larguraDesc)[0] ?? '', MARGEM + 20, y + 5)
+    doc.text(String(item.quantidade), colunas[2].x, y + 5, { align: 'right' })
+    doc.text(moeda(item.precoNegociado), colunas[3].x, y + 5, { align: 'right' })
+    doc.text(moeda(item.total), colunas[4].x, y + 5, { align: 'right' })
+    return y + alturaLinha
+  }
+
   documento.itens.forEach((item, indice) => {
-    if (y > doc.internal.pageSize.getHeight() - 34) {
-      linhaRodape(doc, config)
+    if (y + 7.5 > limiteY(doc)) {
+      fecharPagina(doc, config, doc.getNumberOfPages())
       doc.addPage()
-      y = 18
-      doc.setFillColor(...AZUL)
-      doc.rect(14, y, largura - 28, 7, 'F')
-      doc.setTextColor(255, 255, 255)
+      y = 20
       doc.setFont('helvetica', 'bold')
-      doc.setFontSize(7.5)
-      colunas.forEach((coluna) => textoColuna(coluna, coluna.rotulo))
-      y += 7
+      doc.setFontSize(9)
+      doc.setTextColor(...AZUL)
+      doc.text(`${titulo} — ${documento.numero} (continuação)`, MARGEM, y)
+      y += 4
+      y = cabecalhoTabela(doc, y, larguraUtil)
       doc.setFont('helvetica', 'normal')
     }
-    if (indice % 2 === 1) {
-      doc.setFillColor(...CLARO)
-      doc.rect(14, y, largura - 28, 7, 'F')
-    }
-    doc.setFontSize(8)
-    doc.setTextColor(30, 41, 59)
-    doc.text(item.codigo, 16, y + 4.8)
-    doc.text(doc.splitTextToSize(item.descricao, 78)[0] ?? '', 34, y + 4.8)
-    doc.text(String(item.quantidade), 116, y + 4.8, { align: 'right' })
-    doc.text(moeda(item.precoNegociado), 140, y + 4.8, { align: 'right' })
-    doc.text(moeda(item.total), 162, y + 4.8, { align: 'right' })
-    y += 7
+    y = desenharLinha(indice, item)
   })
 
   // ---------- totais ----------
-  y += 4
-  const totais: Array<[string, string, boolean]> = [
+  y += 5
+  const alturaBloco = 9
+  const linhas: Array<[string, string, boolean]> = [
     ['Subtotal', moeda(documento.subtotal), false],
     ...(documento.descontoGeral
       ? ([['Desconto', `- ${moeda(documento.descontoGeral)}`, false]] as Array<
@@ -253,54 +314,62 @@ export const gerarPdfDocumento = async (
       : []),
     ['TOTAL', moeda(documento.total), true],
   ]
-  for (const [rotulo, valor, destaque] of totais) {
-    const alturaLinha = destaque ? 9 : 6.5
+  // garante espaço para o bloco de totais + condições antes do rodapé
+  const alturaBlocoTotais =
+    linhas.reduce((soma, [, , destaque]) => soma + (destaque ? alturaBloco : 6.5), 0) + 2
+  if (y + alturaBlocoTotais > limiteY(doc)) {
+    doc.addPage()
+    y = 20
+  }
+  for (const [rotulo, valor, destaque] of linhas) {
     if (destaque) {
       doc.setFillColor(...LARANJA)
-      doc.roundedRect(largura - 92, y, 78, alturaLinha, 1.5, 1.5, 'F')
-    }
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(destaque ? 10 : 8.5)
-    const corTotal: [number, number, number] = destaque
-      ? [255, 255, 255]
-      : [AZUL[0], AZUL[1], AZUL[2]]
-    doc.setTextColor(...corTotal)
-    doc.text(rotulo, largura - 88, y + (destaque ? 6 : 4.5))
-    doc.text(valor, largura - 18, y + (destaque ? 6 : 4.5), { align: 'right' })
-    y += alturaLinha + 1
-  }
-
-  // ---------- condição de pagamento / observações ----------
-  y += 4
-  if (documento.condicaoPagamentoId || documento.observacoes) {
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(8.5)
-    doc.setTextColor(...AZUL)
-    if (documento.condicaoPagamentoId) {
-      doc.text('CONDIÇÃO DE PAGAMENTO', 14, y)
-      y += 4.5
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8)
-      doc.setTextColor(30, 41, 59)
-      doc.text(documento.condicaoPagamentoId, 14, y)
-      y += 8
-    }
-    if (documento.observacoes) {
+      doc.roundedRect(largura - MARGEM - 78, y, 78, alturaBloco, 1.5, 1.5, 'F')
       doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10.5)
+      doc.setTextColor(255, 255, 255)
+      doc.text(rotulo, largura - MARGEM - 74, y + 6)
+      doc.text(valor, largura - MARGEM - 4, y + 6, { align: 'right' })
+    } else {
+      doc.setFont('helvetica', 'normal')
       doc.setFontSize(8.5)
       doc.setTextColor(...AZUL)
-      doc.text('OBSERVAÇÕES', 14, y)
-      y += 4.5
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8)
-      doc.setTextColor(30, 41, 59)
-      const linhas = doc.splitTextToSize(documento.observacoes, largura - 28) as string[]
-      doc.text(linhas.slice(0, 3), 14, y)
-      y += linhas.length * 4
+      doc.text(rotulo, largura - MARGEM - 74, y + 4.5)
+      doc.text(valor, largura - MARGEM - 4, y + 4.5, { align: 'right' })
     }
+    y += destaque ? alturaBloco + 2 : 6.5
   }
 
-  linhaRodape(doc, config)
+  // ---------- condição de pagamento / validade / observações ----------
+  y += 4
+  const xEsq = MARGEM
+  const desenharBloco = (titulo: string, linhasTexto: string[]) => {
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.setTextColor(...AZUL)
+    doc.text(titulo, xEsq, y)
+    y += 4
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.8)
+    doc.setTextColor(...TEXTO)
+    doc.text(linhasTexto, xEsq, y)
+    y += linhasTexto.length * 3.6 + 4
+  }
+  if (documento.condicaoPagamentoId)
+    desenharBloco('CONDIÇÃO DE PAGAMENTO', [documento.condicaoPagamentoId])
+  if (documento.tipo === 'orcamento')
+    desenharBloco('VALIDADE', ['Preços válidos por 7 dias a partir da data de emissão.'])
+  if (documento.observacoes) {
+    const obs = doc.splitTextToSize(documento.observacoes, larguraUtil) as string[]
+    desenharBloco('OBSERVAÇÕES', obs.slice(0, 4))
+  }
+
+  // ---------- rodapés ----------
+  const totalPaginas = doc.getNumberOfPages()
+  for (let pagina = 1; pagina <= totalPaginas; pagina++) {
+    doc.setPage(pagina)
+    fecharPagina(doc, config, totalPaginas)
+  }
   return doc
 }
 
