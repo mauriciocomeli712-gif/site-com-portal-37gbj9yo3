@@ -108,7 +108,11 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
             Enviar por WhatsApp
           </a>
           <button
-            onClick={() => baixarPdfDocumento(documento, cliente, banco.configuracoes)}
+            onClick={() =>
+              baixarPdfDocumento(documento, cliente, banco.configuracoes).catch((e) =>
+                setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
+              )
+            }
             className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
           >
             <FileDown className="h-4 w-4" />
@@ -152,7 +156,11 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
             Cancelar
           </button>
           <button
-            onClick={() => baixarPdfDocumento(documento, cliente, banco.configuracoes)}
+            onClick={() =>
+              baixarPdfDocumento(documento, cliente, banco.configuracoes).catch((e) =>
+                setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
+              )
+            }
             className="ml-auto flex items-center gap-1 text-xs font-bold text-brand"
           >
             <RefreshCw className="h-3 w-3" />

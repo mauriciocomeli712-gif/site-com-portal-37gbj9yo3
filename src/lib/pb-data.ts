@@ -50,7 +50,10 @@ const bool = (valor: unknown, padrao = false): boolean =>
   typeof valor === 'boolean' ? valor : padrao
 
 const json = <T>(valor: unknown, padrao: T): T => {
-  if (typeof valor !== 'string' || !valor.trim()) return padrao
+  // PocketBase devolve campos json JÁ parseados (array/objeto); só interpreta string crua
+  if (valor == null || valor === '') return padrao
+  if (typeof valor !== 'string') return valor as T
+  if (!valor.trim()) return padrao
   try {
     return JSON.parse(valor) as T
   } catch {
@@ -187,7 +190,10 @@ export const mapearDocumento = (r: RecordModel): Documento => ({
   vendedorId: texto(r.vendedorId),
   tabelaPreco: numero(r.tabelaPreco, 1) as 1 | 2 | 3,
   condicaoPagamentoId: texto(r.condicaoPagamentoId),
-  itens: json<Documento['itens']>(r.itens, []),
+  itens: (() => {
+    const lidos = json<Documento['itens']>(r.itens, [])
+    return Array.isArray(lidos) ? lidos : []
+  })(),
   subtotal: numero(r.subtotal),
   descontoGeral: numero(r.descontoGeral),
   acrescimoGeral: numero(r.acrescimoGeral),

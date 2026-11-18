@@ -638,10 +638,11 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     async (tabela: TabelaPreco) => {
       if (!dados?.configId) throw new Error('Configurações ainda não carregadas.')
       const config = await pb.collection('configuracoesSite').getOne(dados.configId)
-      const atuais = (JSON.parse(String(config.margensTabelas || 'null')) ?? {}) as Record<
-        string,
-        number
-      >
+      // PocketBase devolve campos json já parseados (objeto); só texto cru precisa de parse
+      const bruto = config.margensTabelas
+      const atuais = (
+        typeof bruto === 'string' ? JSON.parse(bruto || 'null') : (bruto ?? {})
+      ) as Record<string, number>
       await pb.collection('configuracoesSite').update(dados.configId, {
         margensTabelas: JSON.stringify({ ...atuais, [tabela.id]: tabela.margem }),
       })

@@ -10,7 +10,7 @@ const CLARO = [241, 245, 249] as const
 type Rgb = readonly [number, number, number] | readonly number[]
 
 const desenharTelhado = (doc: jsPDF, x: number, y: number) => {
-  // marca "SOLAR": telhado laranja sobre a letra O em um wordmark azul
+  // fallback da marca "SOLAR": telhado laranja sobre a letra O em um wordmark azul
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(26)
   doc.setTextColor(...AZUL)
@@ -39,6 +39,47 @@ const desenharTelhado = (doc: jsPDF, x: number, y: number) => {
   doc.text('LAR', x + larguraS * 2 + casa + 3.4, y)
 }
 
+/**
+ * Desenha a logo real (campo file logoArquivo de configuracoesSite) preservando a
+ * proporção natural da imagem — nunca cortada. Cabe dentro da caixa máxima do
+ * cabeçalho (42×15 mm). Devolve a base y onde o cabeçalho deve continuar.
+ */
+const desenharLogo = async (doc: jsPDF, url: string, x: number, yBase: number) => {
+  const MAX_LARG = 42
+  const MAX_ALT = 15
+  try {
+    const resposta = await fetch(url, { mode: 'cors' })
+    if (!resposta.ok) throw new Error(`logo ${resposta.status}`)
+    const blob = await resposta.blob()
+    if (blob.type === 'image/svg+xml') throw new Error('svg sem proporção confiável no canvas')
+    const formato = blob.type === 'image/png' ? 'PNG' : 'JPEG'
+    const dados = await new Promise<string>((resolve, reject) => {
+      const leitor = new FileReader()
+      leitor.onload = () => resolve(String(leitor.result))
+      leitor.onerror = () => reject(new Error('falha ao ler a logo'))
+      leitor.readAsDataURL(blob)
+    })
+    const dimensoes = await new Promise<{ w: number; h: number }>((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 })
+      img.onerror = () => reject(new Error('falha ao medir a logo'))
+      img.src = dados
+    })
+    // ajuste "contain": usa a imagem inteira, sem cortar nada
+    const escala = Math.min(MAX_LARG / dimensoes.w, MAX_ALT / dimensoes.h)
+    const largura = dimensoes.w * escala
+    const altura = dimensoes.h * escala
+    doc.addImage(dados, formato, x, yBase - altura, largura, altura)
+    return
+  } catch {
+    desenharTelhado(doc, x, yBase - 3)
+    doc.setFontSize(8)
+    doc.setTextColor(203, 213, 225)
+    doc.setFont('helvetica', 'bold')
+    doc.text('ATACADO DA CONSTRUÇÃO', x, yBase + 2.5)
+  }
+}
+
 const linhaRodape = (doc: jsPDF, config: Configuracoes) => {
   const altura = doc.internal.pageSize.getHeight()
   const largura = doc.internal.pageSize.getWidth()
@@ -56,7 +97,7 @@ const linhaRodape = (doc: jsPDF, config: Configuracoes) => {
   )
 }
 
-export const gerarPdfDocumento = (
+export const gerarPdfDocumento = async (
   documento: Documento,
   cliente: Cliente | undefined,
   config: Configuracoes,
@@ -69,7 +110,7 @@ export const gerarPdfDocumento = (
   doc.rect(0, 0, largura, 34, 'F')
   doc.setFillColor(...LARANJA)
   doc.rect(0, 34, largura, 1.6, 'F')
-  desenharTelhado(doc, 14, 19)
+  await desenharLogo(doc, config.logo, 14, 28)
   doc.setFontSize(8)
   doc.setTextColor(203, 213, 225)
   doc.setFont('helvetica', 'bold')
@@ -263,11 +304,11 @@ export const gerarPdfDocumento = (
   return doc
 }
 
-export const baixarPdfDocumento = (
+export const baixarPdfDocumento = async (
   documento: Documento,
   cliente: Cliente | undefined,
   config: Configuracoes,
 ) => {
-  const doc = gerarPdfDocumento(documento, cliente, config)
+  const doc = await gerarPdfDocumento(documento, cliente, config)
   doc.save(`${documento.numero}.pdf`)
 }
