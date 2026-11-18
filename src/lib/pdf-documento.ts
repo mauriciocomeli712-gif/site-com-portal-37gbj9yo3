@@ -283,7 +283,6 @@ export const gerarPdfDocumento = async (
 
   documento.itens.forEach((item, indice) => {
     if (y + 7.5 > limiteY(doc)) {
-      fecharPagina(doc, config, doc.getNumberOfPages())
       doc.addPage()
       y = 20
       doc.setFont('helvetica', 'bold')
