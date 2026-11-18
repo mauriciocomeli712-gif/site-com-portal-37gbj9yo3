@@ -48,7 +48,8 @@ const desenharTelhado = (doc: jsPDF, x: number, y: number) => {
 /**
  * Desenha a logo real (campo file logoArquivo de configuracoesSite) preservando a
  * proporção natural da imagem — nunca cortada. Cabe dentro da caixa máxima do
- * cabeçalho (42×15 mm). Devolve a base y onde o cabeçalho deve continuar.
+ * cartão branco do cabeçalho (42×15 mm). O chamador desenha o cartão branco sob
+ * a logo: wordmark escuro nunca fica sobre o azul do cabeçalho.
  */
 const desenharLogo = async (doc: jsPDF, url: string, x: number, yBase: number) => {
   const MAX_LARG = 42
@@ -78,11 +79,7 @@ const desenharLogo = async (doc: jsPDF, url: string, x: number, yBase: number) =
     doc.addImage(dados, formato, x, yBase - altura, largura, altura)
     return
   } catch {
-    desenharTelhado(doc, x, yBase - 3)
-    doc.setFontSize(8)
-    doc.setTextColor(203, 213, 225)
-    doc.setFont('helvetica', 'bold')
-    doc.text('ATACADO DA CONSTRUÇÃO', x, yBase + 2.5)
+    desenharTelhado(doc, x + 3, yBase - 5)
   }
 }
 
@@ -170,11 +167,16 @@ export const gerarPdfDocumento = async (
   doc.rect(0, 0, largura, 34, 'F')
   doc.setFillColor(...LARANJA)
   doc.rect(0, 34, largura, 1.6, 'F')
-  await desenharLogo(doc, config.logo, MARGEM, 28)
-  doc.setFontSize(8)
-  doc.setTextColor(203, 213, 225)
+
+  // cartão branco para a logo: wordmark escuro nunca fica sobre o azul do cabeçalho
+  doc.setFillColor(255, 255, 255)
+  doc.roundedRect(MARGEM, 4.5, 46, 25, 2, 2, 'F')
+  await desenharLogo(doc, config.logo, MARGEM + 2, 25.5)
+  doc.setFontSize(7.5)
+  doc.setTextColor(...CINZA)
   doc.setFont('helvetica', 'bold')
-  doc.text('ATACADO DA CONSTRUÇÃO', MARGEM, 25.5)
+  doc.text('ATACADO DA CONSTRUÇÃO', MARGEM, 39.5)
+
   doc.setFontSize(16)
   doc.setTextColor(255, 255, 255)
   const titulo =
@@ -185,11 +187,15 @@ export const gerarPdfDocumento = async (
         : 'BONIFICAÇÃO'
   doc.text(titulo, largura - MARGEM, 19, { align: 'right' })
   doc.setFontSize(9.5)
+  doc.setTextColor(226, 232, 240)
   doc.setFont('helvetica', 'normal')
-  doc.text(documento.numero, largura - MARGEM, 25.5, { align: 'right' })
+  doc.text(`Nº ${documento.numero}`, largura - MARGEM, 25.5, { align: 'right' })
+  doc.text(`Emissão: ${dataBR(documento.dataCriacao)}`, largura - MARGEM, 30.5, {
+    align: 'right',
+  })
 
   // ---------- caixas cliente / vendedor ----------
-  let y = 44
+  let y = 46
   const alturaCaixa = 40
   const meiaCaixa = larguraUtil / 2 - 2
   const caixa = (x: number, titulo: string) => {
