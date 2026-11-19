@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { Download, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
-import { downloadTexto, escapaCsv, id, normaliza, paraNumeroCsv } from '@/lib/format'
+import pb from '@/lib/pocketbase/client'
+import { downloadTexto, escapaCsv, normaliza, paraNumeroCsv, parsearLinhaCsv } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
 import type { Produto, Unidade } from '@/types'
 
@@ -25,6 +26,7 @@ const vazio: Produto = {
   criadoEm: '',
 }
 interface Relatorio {
+  lidas: number
   criados: number
   atualizados: number
   erros: Array<{ linha: number; motivo: string }>
@@ -33,7 +35,7 @@ interface Relatorio {
 }
 
 export default function AdminProductsPage() {
-  const { banco, atualizarBanco } = useSolar()
+  const { banco, recarregar } = useSolar()
   const [busca, setBusca] = useState('')
   const [modal, setModal] = useState(false)
   const [produto, setProduto] = useState<Produto>(vazio)
@@ -45,11 +47,10 @@ export default function AdminProductsPage() {
   const filhosDoPai = banco.gruposFilhos
     .filter((item) => item.grupoPai === produto.grupoPai)
     .sort((a, b) => a.ordemExibicao - b.ordemExibicao || a.nome.localeCompare(b.nome))
-  const produtos = banco.produtos
-    .filter((item) =>
-      normaliza(`${item.codigo} ${item.descricao} ${item.marca}`).includes(normaliza(busca)),
-    )
-    .slice(0, 100)
+  const produtos = banco.produtos.filter((item) =>
+    normaliza(`${item.codigo} ${item.descricao} ${item.marca}`).includes(normaliza(busca)),
+  )
+  const totalProdutos = banco.produtos.length
   const abrirNovo = () => {
     setProduto({
       ...vazio,
@@ -58,7 +59,7 @@ export default function AdminProductsPage() {
     })
     setModal(true)
   }
-  const salvar = () => {
+  const salvar = async () => {
     if (
       !produto.codigo.trim() ||
       !produto.descricao.trim() ||
@@ -74,18 +75,51 @@ export default function AdminProductsPage() {
     )
     if (!paiValido || !filhoValido)
       return alert('Grupo Pai ou Grupo Filho inválido. Selecione apenas grupos já cadastrados.')
-    atualizarBanco((rascunho) => {
-      const indice = rascunho.produtos.findIndex((item) => item.codigo === produto.codigo)
-      if (indice >= 0) rascunho.produtos[indice] = produto
-      else rascunho.produtos.unshift(produto)
-    })
-    setModal(false)
+    try {
+      const existente = banco.produtos.find((item) => item.codigo === produto.codigo)
+      const carga = {
+        codigo: produto.codigo,
+        descricao: produto.descricao,
+        observacao: produto.observacao ?? '',
+        marca: produto.marca,
+        custo: produto.custo,
+        unidade: produto.unidade,
+        multiploVenda: produto.multiploVenda,
+        pesoUnitario: produto.pesoUnitario,
+        refFornecedor: produto.refFornecedor ?? '',
+        precoOferta: produto.precoOferta ?? null,
+        grupoPai: produto.grupoPai,
+        grupoFilho: produto.grupoFilho,
+        imagem: produto.imagem,
+        ativo: produto.ativo,
+        criadoEm: produto.criadoEm,
+      }
+      if (existente) await pb.collection('produtos').update(existente.id, carga)
+      else await pb.collection('produtos').create(carga)
+      recarregar()
+      setModal(false)
+    } catch (erro) {
+      alert(
+        `Falha ao salvar o produto ${produto.codigo}: ${
+          erro instanceof Error ? erro.message : 'erro desconhecido'
+        }`,
+      )
+    }
   }
-  const excluir = (codigo: string) => {
+  const excluir = async (codigo: string) => {
     if (!window.confirm(`Excluir definitivamente o produto ${codigo}?`)) return
-    atualizarBanco((rascunho) => {
-      rascunho.produtos = rascunho.produtos.filter((item) => item.codigo !== codigo)
-    })
+    const existente = banco.produtos.find((item) => item.codigo === codigo)
+    if (!existente) return
+    try {
+      await pb.collection('produtos').delete(existente.id)
+      recarregar()
+    } catch (erro) {
+      alert(
+        `Falha ao excluir o produto ${codigo}: ${
+          erro instanceof Error ? erro.message : 'erro desconhecido'
+        }`,
+      )
+    }
   }
   const exportar = () => {
     const linhas = banco.produtos.map((p) =>
@@ -115,6 +149,7 @@ export default function AdminProductsPage() {
   const importar = async (arquivo: File) => {
     if (!arquivo.name.toLowerCase().endsWith('.csv')) {
       setRelatorio({
+        lidas: 0,
         criados: 0,
         atualizados: 0,
         erros: [
@@ -134,6 +169,7 @@ export default function AdminProductsPage() {
     const cabecalho = linhas.shift()?.trim() ?? ''
     if (cabecalho !== CABECALHO) {
       setRelatorio({
+        lidas: 0,
         criados: 0,
         atualizados: 0,
         erros: [{ linha: 1, motivo: `Cabeçalho inválido. Use exatamente: ${CABECALHO}` }],
@@ -146,12 +182,11 @@ export default function AdminProductsPage() {
     const validos: Produto[] = []
     const erros: Relatorio['erros'] = []
     const preview: Relatorio['preview'] = []
-    let criados = 0
-    let atualizados = 0
     linhas.forEach((linha, indice) => {
-      const valores = linha.split(';').map((valor) => valor.trim())
-      const obj = Object.fromEntries(campos.map((campo, i) => [campo, valores[i] ?? '']))
+      const valores = parsearLinhaCsv(linha)
+      const obj = Object.fromEntries(campos.map((campo, i) => [campo, (valores[i] ?? '').trim()]))
       if (preview.length < 5) preview.push(obj)
+      const existente = banco.produtos.find((p) => p.codigo === obj.codigo)
       const faltantes = [
         'codigo',
         'descricao',
@@ -182,9 +217,6 @@ export default function AdminProductsPage() {
         })
         return
       }
-      const existente = banco.produtos.find((item) => item.codigo === obj.codigo)
-      if (existente) atualizados += 1
-      else criados += 1
       validos.push({
         id: existente?.id ?? '',
         codigo: obj.codigo,
@@ -206,16 +238,65 @@ export default function AdminProductsPage() {
         criadoEm: existente?.criadoEm ?? new Date().toISOString(),
       })
     })
-    atualizarBanco((rascunho) => {
-      validos.forEach((item) => {
-        const indice = rascunho.produtos.findIndex(
-          (produtoBanco) => produtoBanco.codigo === item.codigo,
-        )
-        if (indice >= 0) rascunho.produtos[indice] = item
-        else rascunho.produtos.unshift(item)
-      })
+    // grava direto no PocketBase, em lotes paralelos, e conta o que de fato gravou:
+    // relatório só mostra criados/atualizados confirmados; falha vira linha de erro.
+    // (antes passava por atualizarBanco/sincronizar, que engolia falhas e reportava tudo)
+    const cargaDe = (item: Produto) => ({
+      codigo: item.codigo,
+      descricao: item.descricao,
+      observacao: item.observacao,
+      marca: item.marca,
+      custo: item.custo,
+      unidade: item.unidade,
+      multiploVenda: item.multiploVenda,
+      pesoUnitario: item.pesoUnitario,
+      refFornecedor: item.refFornecedor,
+      precoOferta: item.precoOferta ?? null,
+      grupoPai: item.grupoPai,
+      grupoFilho: item.grupoFilho,
+      imagem: item.imagem,
+      ativo: item.ativo,
+      criadoEm: item.criadoEm,
     })
-    setRelatorio({ criados, atualizados, erros, preview, arquivo: arquivo.name })
+    let criados = 0
+    let atualizados = 0
+    const falhasEscrita: Relatorio['erros'] = []
+    const tamanhoLote = 8
+    for (let inicio = 0; inicio < validos.length; inicio += tamanhoLote) {
+      const lote = validos.slice(inicio, inicio + tamanhoLote)
+      const resultados = await Promise.allSettled(
+        lote.map(async (item) => {
+          const existente = banco.produtos.find((p) => p.codigo === item.codigo)
+          if (existente) {
+            await pb.collection('produtos').update(existente.id, cargaDe(item))
+            return 'atualizado' as const
+          }
+          await pb.collection('produtos').create(cargaDe(item))
+          return 'criado' as const
+        }),
+      )
+      resultados.forEach((resultado, posicao) => {
+        const item = lote[posicao]
+        if (resultado.status === 'fulfilled') {
+          if (resultado.value === 'criado') criados += 1
+          else atualizados += 1
+        } else {
+          falhasEscrita.push({
+            linha: 0,
+            motivo: `${item.codigo} — ${resultado.reason instanceof Error ? resultado.reason.message : 'falha ao gravar'}`,
+          })
+        }
+      })
+    }
+    if (criados + atualizados > 0) recarregar()
+    setRelatorio({
+      lidas: linhas.length,
+      criados,
+      atualizados,
+      erros: [...erros, ...falhasEscrita],
+      preview,
+      arquivo: arquivo.name,
+    })
     if (arquivoRef.current) arquivoRef.current.value = ''
   }
   return (
@@ -266,7 +347,11 @@ export default function AdminProductsPage() {
               Fechar
             </button>
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="mt-4 grid gap-3 sm:grid-cols-4">
+            <div className="rounded-lg bg-slate-50 p-4">
+              <strong className="text-2xl text-brand">{relatorio.lidas}</strong>
+              <p className="text-xs text-slate-500">linhas lidas</p>
+            </div>
             <div className="rounded-lg bg-green-50 p-4">
               <strong className="text-2xl text-green-700">{relatorio.criados}</strong>
               <p className="text-xs text-green-700">criados</p>
@@ -280,6 +365,13 @@ export default function AdminProductsPage() {
               <p className="text-xs text-red-700">erros</p>
             </div>
           </div>
+          {relatorio.lidas !==
+            relatorio.criados + relatorio.atualizados + relatorio.erros.length && (
+            <p className="mt-3 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">
+              Atenção: linhas lidas ≠ criados + atualizados + erros. Verifique linhas duplicadas
+              (código repetido) no arquivo.
+            </p>
+          )}
           {relatorio.preview.length > 0 && (
             <div className="mt-4 overflow-x-auto">
               <p className="mb-2 text-xs font-bold uppercase text-slate-500">Prévia lida</p>
@@ -335,6 +427,9 @@ export default function AdminProductsPage() {
             />
           </div>
         </div>
+        <p className="px-4 pb-3 text-xs text-slate-500">
+          {produtos.length} de {totalProdutos} produtos {busca ? 'encontrados' : 'cadastrados'}
+        </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1050px] text-left text-sm">
             <thead className="sticky top-16 bg-slate-50 text-xs uppercase text-slate-500">

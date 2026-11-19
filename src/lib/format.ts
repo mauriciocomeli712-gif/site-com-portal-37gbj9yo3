@@ -92,7 +92,41 @@ export const paraNumeroCsv = (valor: string) => {
   return Number.isFinite(resultado) ? resultado : NaN
 }
 
-export const escapaCsv = (valor: unknown) =>
-  String(valor ?? '')
-    .replace(/;/g, ',')
-    .replace(/\r?\n/g, ' ')
+export const escapaCsv = (valor: unknown) => {
+  const texto = String(valor ?? '')
+  // campo com separador/aspas/quebra precisa ir entre aspas (aspas dobradas),
+  // senão o CSV exportado perde colunas e não pode ser reimportado
+  if (/[;"\r\n]/.test(texto)) return `"${texto.replace(/"/g, '""')}"`
+  return texto
+}
+
+/** Divide uma linha de CSV (separador ';') respeitando campos entre aspas. */
+export const parsearLinhaCsv = (linha: string): string[] => {
+  const campos: string[] = []
+  let atual = ''
+  let dentro = false
+  for (let i = 0; i < linha.length; i += 1) {
+    const caractere = linha[i]
+    if (dentro) {
+      if (caractere === '"') {
+        if (linha[i + 1] === '"') {
+          atual += '"'
+          i += 1
+        } else {
+          dentro = false
+        }
+      } else {
+        atual += caractere
+      }
+    } else if (caractere === '"') {
+      dentro = true
+    } else if (caractere === ';') {
+      campos.push(atual)
+      atual = ''
+    } else {
+      atual += caractere
+    }
+  }
+  campos.push(atual)
+  return campos.map((campo) => campo.trim())
+}
