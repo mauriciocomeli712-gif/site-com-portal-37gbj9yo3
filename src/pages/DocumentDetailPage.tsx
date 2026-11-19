@@ -109,7 +109,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           </a>
           <button
             onClick={() =>
-              baixarPdfDocumento(documento, cliente, banco.configuracoes).catch((e) =>
+              baixarPdfDocumento(documento, cliente, banco.configuracoes, condicao).catch((e) =>
                 setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
               )
             }
@@ -157,7 +157,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           </button>
           <button
             onClick={() =>
-              baixarPdfDocumento(documento, cliente, banco.configuracoes).catch((e) =>
+              baixarPdfDocumento(documento, cliente, banco.configuracoes, condicao).catch((e) =>
                 setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
               )
             }

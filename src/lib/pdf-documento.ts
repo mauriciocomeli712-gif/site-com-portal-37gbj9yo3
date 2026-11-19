@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf'
-import type { Cliente, Configuracoes, Documento } from '@/types'
+import type { Cliente, CondicaoPagamento, Configuracoes, Documento } from '@/types'
 import { moeda, dataBR } from '@/lib/format'
 
 const AZUL = [15, 42, 71] as const
@@ -157,6 +157,7 @@ export const gerarPdfDocumento = async (
   documento: Documento,
   cliente: Cliente | undefined,
   config: Configuracoes,
+  condicao?: CondicaoPagamento,
 ) => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const largura = doc.internal.pageSize.getWidth()
@@ -360,8 +361,8 @@ export const gerarPdfDocumento = async (
     doc.text(linhasTexto, xEsq, y)
     y += linhasTexto.length * 3.6 + 4
   }
-  if (documento.condicaoPagamentoId)
-    desenharBloco('CONDIÇÃO DE PAGAMENTO', [documento.condicaoPagamentoId])
+  // o documento guarda só o ID da condição: o nome vem do registro resolvido pelo chamador
+  if (documento.condicaoPagamentoId) desenharBloco('CONDIÇÃO DE PAGAMENTO', [condicao?.nome || '—'])
   if (documento.tipo === 'orcamento')
     desenharBloco('VALIDADE', ['Preços válidos por 7 dias a partir da data de emissão.'])
   if (documento.observacoes) {
@@ -382,7 +383,8 @@ export const baixarPdfDocumento = async (
   documento: Documento,
   cliente: Cliente | undefined,
   config: Configuracoes,
+  condicao?: CondicaoPagamento,
 ) => {
-  const doc = await gerarPdfDocumento(documento, cliente, config)
+  const doc = await gerarPdfDocumento(documento, cliente, config, condicao)
   doc.save(`${documento.numero}.pdf`)
 }

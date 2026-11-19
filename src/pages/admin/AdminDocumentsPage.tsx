@@ -158,6 +158,7 @@ export default function AdminDocumentsPage() {
                             doc,
                             banco.clientes.find((c) => c.codigo === doc.clienteId),
                             banco.configuracoes,
+                            banco.condicoes.find((c) => c.id === doc.condicaoPagamentoId),
                           ).catch(() => undefined)
                         }
                         className="flex items-center gap-1 text-xs font-bold text-brand"
