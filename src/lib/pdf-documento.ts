@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf'
-import type { Cliente, CondicaoPagamento, Configuracoes, Documento } from '@/types'
+import type { Cliente, CondicaoPagamento, Configuracoes, Documento, Vendedor } from '@/types'
 import { moeda, dataBR } from '@/lib/format'
 
 const AZUL = [15, 42, 71] as const
@@ -158,6 +158,7 @@ export const gerarPdfDocumento = async (
   cliente: Cliente | undefined,
   config: Configuracoes,
   condicao?: CondicaoPagamento,
+  vendedor?: Vendedor,
 ) => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const largura = doc.internal.pageSize.getWidth()
@@ -251,7 +252,8 @@ export const gerarPdfDocumento = async (
   doc.setFontSize(8)
   doc.setTextColor(...AZUL)
   doc.text(`Emissão: ${dataBR(documento.dataCriacao)}`, MARGEM + 4, yMeta + 5.8)
-  doc.text(`Vendedor: ${documento.vendedorId}`, MARGEM + 62, yMeta + 5.8)
+  // o documento guarda só o ID do vendedor: o nome vem do registro resolvido pelo chamador
+  doc.text(`Vendedor: ${vendedor?.nome || '—'}`, MARGEM + 62, yMeta + 5.8)
   doc.text(`Tabela de preço: ${documento.tabelaPreco}`, MARGEM + 102, yMeta + 5.8)
   doc.text(`Status: ${documento.status}`, MARGEM + larguraUtil - 4, yMeta + 5.8, { align: 'right' })
 
@@ -384,7 +386,8 @@ export const baixarPdfDocumento = async (
   cliente: Cliente | undefined,
   config: Configuracoes,
   condicao?: CondicaoPagamento,
+  vendedor?: Vendedor,
 ) => {
-  const doc = await gerarPdfDocumento(documento, cliente, config, condicao)
+  const doc = await gerarPdfDocumento(documento, cliente, config, condicao, vendedor)
   doc.save(`${documento.numero}.pdf`)
 }

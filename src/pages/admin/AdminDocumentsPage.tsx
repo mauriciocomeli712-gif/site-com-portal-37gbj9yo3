@@ -27,6 +27,7 @@ export default function AdminDocumentsPage() {
       }),
     [banco, busca, tipo, status, vendedor],
   )
+  const vendedorPorId = (id: string) => banco.vendedores.find((v) => v.id === id)
   const exportar = () => {
     const cab =
       'numero;tipo;status;data;cliente;vendedor;tabela;subtotal;descontoGeral;acrescimoGeral;total;pedidoOrigem'
@@ -37,7 +38,7 @@ export default function AdminDocumentsPage() {
         d.status,
         d.dataCriacao,
         d.clienteId,
-        d.vendedorId,
+        vendedorPorId(d.vendedorId)?.nome ?? d.vendedorId,
         d.tabelaPreco,
         d.subtotal,
         d.descontoGeral,
@@ -159,6 +160,7 @@ export default function AdminDocumentsPage() {
                             banco.clientes.find((c) => c.codigo === doc.clienteId),
                             banco.configuracoes,
                             banco.condicoes.find((c) => c.id === doc.condicaoPagamentoId),
+                            vendedorPorId(doc.vendedorId),
                           ).catch(() => undefined)
                         }
                         className="flex items-center gap-1 text-xs font-bold text-brand"

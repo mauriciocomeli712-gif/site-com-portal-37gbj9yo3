@@ -44,7 +44,10 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
     )
   const banco = solar.banco
   const cliente = banco.clientes.find((item) => item.codigo === documento.clienteId)
-  const vendedor = banco.vendedores.find((item) => item.id === documento.vendedorId)
+  // documento.vendedorId guarda o ID bruto do registro PocketBase — resolve contra a coleção
+  const vendedor = banco.vendedores.find(
+    (item) => item.id === documento.vendedorId || item.usuario === documento.vendedorId,
+  )
   const condicao = banco.condicoes.find((item) => item.id === documento.condicaoPagamentoId)
   const comissao = comissaoDoDocumento(banco, documento)
   const origem = documento.pedidoOrigem
@@ -109,8 +112,8 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           </a>
           <button
             onClick={() =>
-              baixarPdfDocumento(documento, cliente, banco.configuracoes, condicao).catch((e) =>
-                setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
+              baixarPdfDocumento(documento, cliente, banco.configuracoes, condicao, vendedor).catch(
+                (e) => setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
               )
             }
             className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
@@ -157,8 +160,8 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           </button>
           <button
             onClick={() =>
-              baixarPdfDocumento(documento, cliente, banco.configuracoes, condicao).catch((e) =>
-                setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
+              baixarPdfDocumento(documento, cliente, banco.configuracoes, condicao, vendedor).catch(
+                (e) => setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
               )
             }
             className="ml-auto flex items-center gap-1 text-xs font-bold text-brand"
