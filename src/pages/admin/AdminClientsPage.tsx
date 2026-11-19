@@ -3,7 +3,7 @@ import { Download, Eye, Pencil, Plus, Search, Trash2, Upload } from 'lucide-reac
 import { AdminPage } from '@/components/AdminPage'
 import { FormularioCliente } from '@/components/FormularioCliente'
 import { dataBR, downloadTexto, escapaCsv, normaliza } from '@/lib/format'
-import { useSolar } from '@/store/SolarStore'
+import { mensagemErro, useSolar } from '@/store/SolarStore'
 import type { Cliente } from '@/types'
 
 const vazio: Cliente = {
@@ -39,6 +39,7 @@ export default function AdminClientsPage() {
   const [edicao, setEdicao] = useState<Cliente | null>(null)
   const [historico, setHistorico] = useState<Cliente | null>(null)
   const [relatorio, setRelatorio] = useState('')
+  const [erroForm, setErroForm] = useState('')
   const ref = useRef<HTMLInputElement>(null)
   const clientes = banco.clientes.filter(
     (c) =>
@@ -53,16 +54,22 @@ export default function AdminClientsPage() {
     while (existentes.has(`C${String(numero).padStart(3, '0')}`)) numero += 1
     return `C${String(numero).padStart(3, '0')}`
   }
-  const salvarFormulario = (cliente: Cliente) => {
-    if (!cliente.fantasia.trim() || !cliente.vendedorPrincipal)
-      return alert('Preencha ao menos nome fantasia e vendedor principal.')
+  const salvarFormulario = async (cliente: Cliente) => {
+    setErroForm('')
+    if (!cliente.fantasia.trim()) return setErroForm('Informe o nome fantasia do cliente.')
+    if (!cliente.vendedorPrincipal) return setErroForm('Selecione o vendedor principal do cliente.')
     const codigo = cliente.codigo || proximoCodigo()
-    atualizarBanco((r) => {
-      const i = r.clientes.findIndex((c) => c.codigo === codigo)
-      const registro = { ...cliente, codigo }
-      if (i >= 0) r.clientes[i] = registro
-      else r.clientes.unshift(registro)
-    })
+    try {
+      await atualizarBanco((r) => {
+        const i = r.clientes.findIndex((c) => c.codigo === codigo)
+        const registro = { ...cliente, codigo }
+        if (i >= 0) r.clientes[i] = registro
+        else r.clientes.unshift(registro)
+      })
+    } catch (e) {
+      setErroForm(mensagemErro(e))
+      return
+    }
     setEdicao(null)
   }
   const excluir = (c: Cliente) => {
@@ -276,11 +283,20 @@ export default function AdminClientsPage() {
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4">
           <div className="w-full max-w-3xl rounded-lg bg-white p-6">
             <h2 className="text-xl font-bold text-brand">Cadastro do cliente</h2>
+            {erroForm && (
+              <div
+                role="alert"
+                className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
+                {erroForm}
+              </div>
+            )}
             <div className="mt-5 max-h-[65vh] overflow-y-auto pr-2">
               <FormularioCliente
                 cliente={edicao}
                 onChange={setEdicao}
                 condicoes={banco.condicoes.filter((c) => c.ativo)}
+                vendedores={banco.vendedores}
               />
             </div>
             <div className="mt-6 flex justify-end gap-2">
@@ -288,7 +304,7 @@ export default function AdminClientsPage() {
                 Cancelar
               </button>
               <button
-                onClick={() => salvarFormulario(edicao)}
+                onClick={() => void salvarFormulario(edicao)}
                 className="btn-accent rounded-lg px-5 py-2 font-bold"
               >
                 Salvar

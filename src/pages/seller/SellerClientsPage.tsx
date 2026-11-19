@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Building2, Pencil, Plus, Search } from 'lucide-react'
 import { FormularioCliente } from '@/components/FormularioCliente'
 import { normaliza } from '@/lib/format'
-import { useDadosVendedor, useSolar } from '@/store/SolarStore'
+import { mensagemErro, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { Cliente } from '@/types'
 
 const clienteVazio = (vendedorId: string): Cliente => ({
@@ -51,23 +51,29 @@ export default function SellerClientsPage() {
     return `C${String(numero).padStart(3, '0')}`
   }
 
-  const salvar = () => {
+  const salvar = async () => {
     setErro('')
     if (!edicao) return
     if (!edicao.fantasia.trim()) return setErro('Informe o nome fantasia do cliente.')
     if (!edicao.cnpjCpf.trim()) return setErro('Informe o CNPJ/CPF do cliente.')
-    atualizarBanco((rascunho) => {
-      const indice = rascunho.clientes.findIndex((c) => c.codigo === edicao.codigo)
-      if (indice >= 0) rascunho.clientes[indice] = { ...edicao, cadastradoPor: 'vendedor' }
-      else
-        rascunho.clientes.unshift({
-          ...edicao,
-          codigo: edicao.codigo || proximoCodigo(),
-          cadastradoPor: 'vendedor',
-          cadastradoPorNome: dados.vendedor!.nome,
-          cadastradoEm: new Date().toISOString(),
-        })
-    })
+    if (!edicao.vendedorPrincipal) return setErro('Selecione o vendedor principal do cliente.')
+    try {
+      await atualizarBanco((rascunho) => {
+        const indice = rascunho.clientes.findIndex((c) => c.codigo === edicao.codigo)
+        if (indice >= 0) rascunho.clientes[indice] = { ...edicao, cadastradoPor: 'vendedor' }
+        else
+          rascunho.clientes.unshift({
+            ...edicao,
+            codigo: edicao.codigo || proximoCodigo(),
+            cadastradoPor: 'vendedor',
+            cadastradoPorNome: dados.vendedor!.nome,
+            cadastradoEm: new Date().toISOString(),
+          })
+      })
+    } catch (e) {
+      setErro(mensagemErro(e))
+      return
+    }
     setEdicao(null)
   }
 
@@ -211,13 +217,17 @@ export default function SellerClientsPage() {
                 cliente={edicao}
                 onChange={setEdicao}
                 condicoes={dados.condicoes}
+                vendedores={dados.vendedor ? [dados.vendedor] : []}
               />
             </div>
             <div className="mt-6 flex justify-end gap-2">
               <button onClick={() => setEdicao(null)} className="rounded-lg border px-4 py-2">
                 Cancelar
               </button>
-              <button onClick={salvar} className="btn-accent rounded-lg px-5 py-2 font-bold">
+              <button
+                onClick={() => void salvar()}
+                className="btn-accent rounded-lg px-5 py-2 font-bold"
+              >
                 Salvar
               </button>
             </div>

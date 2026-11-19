@@ -1,5 +1,5 @@
 import { mascaraCep, mascaraDocumento, mascaraTelefone } from '@/lib/format'
-import type { Cliente, CondicaoPagamento } from '@/types'
+import type { Cliente, CondicaoPagamento, Vendedor } from '@/types'
 
 /** Rótulos dos campos do cliente, compartilhados entre admin e vendedor. */
 export const CAMPOS_CLIENTE = [
@@ -15,6 +15,7 @@ export const CAMPOS_CLIENTE = [
   'uf',
   'cep',
   'regiao',
+  'vendedorPrincipal',
   'condicaoPagamentoId',
   'nomeComprador',
   'nomeDono',
@@ -36,6 +37,7 @@ const ROTULOS: Record<CampoCliente, string> = {
   uf: 'UF',
   cep: 'CEP',
   regiao: 'Região',
+  vendedorPrincipal: 'Vendedor principal',
   condicaoPagamentoId: 'Condição de pagamento padrão',
   nomeComprador: 'Nome do comprador',
   nomeDono: 'Nome do dono',
@@ -48,13 +50,20 @@ interface FormularioClienteProps {
   cliente: Cliente
   onChange: (cliente: Cliente) => void
   condicoes: CondicaoPagamento[]
+  /** Vendedores disponíveis para o campo "Vendedor principal" (no vendedor, só ele mesmo). */
+  vendedores: Vendedor[]
 }
 
 /**
  * Formulário de cadastro de cliente, reaproveitado pelo painel admin e pela
  * área do vendedor. Não grava nada por si: apenas edita o objeto recebido.
  */
-export function FormularioCliente({ cliente, onChange, condicoes }: FormularioClienteProps) {
+export function FormularioCliente({
+  cliente,
+  onChange,
+  condicoes,
+  vendedores,
+}: FormularioClienteProps) {
   const campoTexto = (campo: CampoCliente, valor: string) => {
     let texto = valor
     if (campo === 'cnpjCpf') texto = mascaraDocumento(valor)
@@ -70,6 +79,25 @@ export function FormularioCliente({ cliente, onChange, condicoes }: FormularioCl
       {CAMPOS_CLIENTE.map((campo) => {
         const rotulo = ROTULOS[campo]
         const largo = LARGOS.includes(campo)
+        if (campo === 'vendedorPrincipal') {
+          return (
+            <label key={campo} className="text-sm font-semibold">
+              {rotulo}
+              <select
+                value={cliente.vendedorPrincipal ?? ''}
+                onChange={(e) => onChange({ ...cliente, vendedorPrincipal: e.target.value })}
+                className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
+              >
+                <option value="">Selecione...</option>
+                {vendedores.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        }
         if (campo === 'condicaoPagamentoId') {
           return (
             <label key={campo} className="text-sm font-semibold">
