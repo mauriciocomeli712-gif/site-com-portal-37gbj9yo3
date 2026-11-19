@@ -71,26 +71,48 @@ const dataIso = (valor: unknown): string => {
   return new Date().toISOString()
 }
 
-const lista = async <T>(
+/**
+ * Lê TODAS as páginas de uma coleção (paginação expandida, 200 por página).
+ * - desempate por id: sort só por campo (ex. -created) agrupa registros criados
+ *   no mesmo milissegundo (importação CSV em lote) e o OFFSET pula linhas —
+ *   com `-created,id` cada página é determinística e não há buracos;
+ * - para quando uma página volta incompleta OU sem itens novos (defesa contra
+ *   empate de contagem: itens duplicados entre páginas não devem travar o loop);
+ * - deduplifica por id no final, porque itens repetidos entre páginas não podem
+ *   vazar para a listagem (é ele que alimenta busca, categoria e exportação).
+ */
+export const listarTudo = async <T>(
   colecao: string,
   mapear: (r: RecordModel) => T,
   filtro?: string,
   ordenar?: string,
 ): Promise<T[]> => {
   const acumulado: T[] = []
+  const vistos = new Set<string>()
   let pagina = 1
   // loop de paginação: 200 por página é o máximo permitido
   for (;;) {
     const resultado = await pb.collection(colecao).getList(pagina, 200, {
       filter: filtro,
-      sort: ordenar,
+      sort: ordenar ? `${ordenar},id` : 'id',
     })
-    for (const item of resultado.items) acumulado.push(mapear(item))
-    if (acumulado.length >= resultado.totalItems || resultado.items.length === 0) break
+    for (const item of resultado.items) {
+      if (vistos.has(item.id)) continue
+      vistos.add(item.id)
+      acumulado.push(mapear(item))
+    }
+    if (
+      resultado.items.length === 0 ||
+      resultado.items.length < 200 ||
+      acumulado.length >= resultado.totalItems
+    )
+      break
     pagina += 1
   }
   return acumulado
 }
+
+const lista = listarTudo
 
 export const mapearProduto = (r: RecordModel): Produto => ({
   id: r.id,

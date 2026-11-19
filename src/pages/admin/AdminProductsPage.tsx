@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Download, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import pb from '@/lib/pocketbase/client'
+import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import { downloadTexto, escapaCsv, normaliza, paraNumeroCsv, parsearLinhaCsv } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
 import type { Produto, Unidade } from '@/types'
@@ -41,6 +42,7 @@ export default function AdminProductsPage() {
   const [produto, setProduto] = useState<Produto>(vazio)
   const [relatorio, setRelatorio] = useState<Relatorio | null>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
+  const exportandoRef = useRef(false)
   const pais = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai))).sort((a, b) =>
     a.localeCompare(b),
   )
@@ -121,30 +123,49 @@ export default function AdminProductsPage() {
       )
     }
   }
-  const exportar = () => {
-    const linhas = banco.produtos.map((p) =>
-      [
-        p.codigo,
-        p.descricao,
-        p.observacao,
-        p.marca,
-        p.custo.toFixed(2).replace('.', ','),
-        p.unidade,
-        p.multiploVenda,
-        p.pesoUnitario.toFixed(2).replace('.', ','),
-        p.refFornecedor,
-        p.precoOferta?.toFixed(2).replace('.', ',') ?? '',
-        p.grupoPai,
-        p.grupoFilho,
-      ]
-        .map(escapaCsv)
-        .join(';'),
-    )
-    downloadTexto(
-      `\uFEFF${[CABECALHO, ...linhas].join('\n')}`,
-      'catalogo-solar.csv',
-      'text/csv;charset=utf-8',
-    )
+  // exportação lê TODAS as páginas direto do banco (não a cópia paginada da
+  // store): garante que o CSV contenha exatamente os produtos gravados,
+  // batendo com o total da listagem
+  const exportar = async () => {
+    const exportando = exportandoRef.current
+    if (exportando) return
+    exportandoRef.current = true
+    try {
+      const todos = await listarTudo('produtos', mapearProduto, undefined, '-created')
+      const linhas = todos.map((p) =>
+        [
+          p.codigo,
+          p.descricao,
+          p.observacao,
+          p.marca,
+          p.custo.toFixed(2).replace('.', ','),
+          p.unidade,
+          p.multiploVenda,
+          p.pesoUnitario.toFixed(2).replace('.', ','),
+          p.refFornecedor,
+          p.precoOferta?.toFixed(2).replace('.', ',') ?? '',
+          p.grupoPai,
+          p.grupoFilho,
+        ]
+          .map(escapaCsv)
+          .join(';'),
+      )
+      downloadTexto(
+        `\uFEFF${[CABECALHO, ...linhas].join('\n')}`,
+        'catalogo-solar.csv',
+        'text/csv;charset=utf-8',
+      )
+      if (todos.length !== banco.produtos.length)
+        alert(
+          `Exportado ${todos.length} itens direto do banco (a listagem em memória mostrava ${banco.produtos.length}). Recarregue a página para sincronizar.`,
+        )
+    } catch (erro) {
+      alert(
+        `Falha ao exportar o catálogo: ${erro instanceof Error ? erro.message : 'erro desconhecido'}`,
+      )
+    } finally {
+      exportandoRef.current = false
+    }
   }
   const importar = async (arquivo: File) => {
     if (!arquivo.name.toLowerCase().endsWith('.csv')) {
