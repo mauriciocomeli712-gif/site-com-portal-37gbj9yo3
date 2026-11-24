@@ -151,6 +151,8 @@ interface SolarContextValue {
   marcarAvisoLido: (avisoId: string) => Promise<void>
   salvarPolitica: (politica: Partial<PoliticaComissao> & { nome: string }) => Promise<void>
   salvarLogo: (arquivo: File | null) => Promise<void>
+  /** Upload (File) ou remoção (null) da imagem de um grupo, como arquivo nativo do PocketBase. */
+  salvarImagemGrupo: (grupoId: string, arquivo: File | null) => Promise<void>
 }
 
 const SolarContext = createContext<SolarContextValue | null>(null)
@@ -629,6 +631,26 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     [dados, recarregar],
   )
 
+  /** Upload (File) ou remoção (null) da imagem de um grupo (campo file `imagem`, padrão da logo). */
+  const salvarImagemGrupo = useCallback(
+    async (grupoId: string, arquivo: File | null) => {
+      if (!grupoId)
+        throw new Error('Grupo ainda não salvo: salve o grupo antes de enviar a imagem.')
+      const existente = dados?.gruposFilhos.find((item) => item.id === grupoId)
+      if (!existente)
+        throw new Error('Grupo não localizado no banco — salve o grupo antes de enviar a imagem.')
+      const form = new FormData()
+      if (arquivo) {
+        if (arquivo.size > 2_000_000) throw new Error('A imagem deve ter no máximo 2 MB.')
+        form.append('imagem', arquivo)
+      }
+      // sem arquivo: limpa o campo file no PocketBase (mesma semântica da remoção da logo)
+      await pb.collection('gruposFilhos').update(grupoId, form)
+      recarregar()
+    },
+    [dados, recarregar],
+  )
+
   const alterarStatusLead = useCallback(
     async (leadId: string, status: Lead['status']) => {
       await pb.collection('leads').update(leadId, { status })
@@ -800,6 +822,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       salvarCondicao,
       salvarConfiguracoes,
       salvarLogo,
+      salvarImagemGrupo,
       alterarStatusLead,
       salvarTabela,
     }
@@ -828,6 +851,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     salvarCondicao,
     salvarConfiguracoes,
     salvarLogo,
+    salvarImagemGrupo,
     alterarStatusLead,
     salvarTabela,
   ])

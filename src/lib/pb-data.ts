@@ -190,6 +190,9 @@ export const mapearGrupo = (r: RecordModel): GrupoFilho => ({
   percentualComissao: r.percentualComissao == null ? null : numero(r.percentualComissao),
   ordemExibicao: numero(r.ordemExibicao),
   ativo: bool(r.ativo, true),
+  // imagem é campo file nativo: exposto como URL pública do PocketBase (padrão da logo)
+  imagem: r.imagem ? String(r.imagem) : undefined,
+  imagemUrl: r.imagem ? pb.files.getURL(r, String(r.imagem)) : undefined,
 })
 
 export const mapearCondicao = (r: RecordModel): CondicaoPagamento => ({

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
+import { GrupoImagemUploader } from '@/pages/admin/GrupoImagemUploader'
 import { id, percentual } from '@/lib/format'
 import { mensagemErro, useSolar } from '@/store/SolarStore'
 import type { GrupoFilho } from '@/types'
@@ -36,6 +37,18 @@ export default function AdminGroupsPage() {
   }
   const produtosDoGrupo = (nome: string) => banco.produtos.filter((p) => p.grupoFilho === nome)
   const filhosDoPai = (pai: string) => banco.gruposFilhos.filter((g) => g.grupoPai === pai)
+  /**
+   * O Grupo Pai existe como registro próprio somente quando alguém o cadastrou
+   * com o mesmo nome (padrão dos grupos: nomes são as chaves, não ids). Sem esse
+   * registro não há onde gravar o campo file `imagem` — a imagem do pai aparece
+   * no site apenas depois de criar o registro do pai (uma vez, em qualquer grupo).
+   */
+  const idRegistroPai = (pai: string) => registroPai(pai)?.id ?? ''
+  const registroPai = (pai: string) =>
+    banco.gruposFilhos.find((item) => item.nome === pai) ??
+    banco.gruposFilhos
+      .filter((item) => item.grupoPai === pai)
+      .sort((a, b) => a.ordemExibicao - b.ordemExibicao)[0]
   const excluir = async (grupo: GrupoFilho) => {
     const vinculados = produtosDoGrupo(grupo.nome)
     if (vinculados.length > 0)
@@ -120,11 +133,19 @@ export default function AdminGroupsPage() {
         {pais.map((pai) => (
           <section key={pai} className="surface overflow-hidden">
             <header className="brand-primary flex items-center justify-between p-4 text-white">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                  Grupo Pai
-                </p>
-                <h2 className="mt-1 font-bold">{pai}</h2>
+              <div className="flex items-center gap-3">
+                <GrupoImagemUploader
+                  grupoId={idRegistroPai(pai)}
+                  grupoNome={pai}
+                  imagemUrl={registroPai(pai)?.imagemUrl}
+                  tema="escuro"
+                />
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                    Grupo Pai
+                  </p>
+                  <h2 className="mt-1 font-bold">{pai}</h2>
+                </div>
               </div>
               <div className="flex items-center gap-1">
                 <button
@@ -151,11 +172,19 @@ export default function AdminGroupsPage() {
                 .map((grupo) => (
                   <article key={grupo.id} className="p-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-brand">{grupo.nome}</p>
-                        <p className="mt-1 text-xs text-slate-400">
-                          Ordem {grupo.ordemExibicao} · {grupo.ativo ? 'Ativo' : 'Inativo'}
-                        </p>
+                      <div className="flex items-center gap-3">
+                        <GrupoImagemUploader
+                          grupoId={grupo.id}
+                          grupoNome={grupo.nome}
+                          imagemUrl={grupo.imagemUrl}
+                          tema="claro"
+                        />
+                        <div>
+                          <p className="font-semibold text-brand">{grupo.nome}</p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            Ordem {grupo.ordemExibicao} · {grupo.ativo ? 'Ativo' : 'Inativo'}
+                          </p>
+                        </div>
                       </div>
                       <div className="flex gap-1">
                         <button

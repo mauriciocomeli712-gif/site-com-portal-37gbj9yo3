@@ -90,6 +90,10 @@ export interface GrupoFilho {
   percentualComissao: number | null
   ordemExibicao: number
   ativo: boolean
+  /** Nome do arquivo enviado no campo file `imagem` da coleção gruposFilhos (PocketBase). */
+  imagem?: string
+  /** URL pública pronta do arquivo `imagem` resolvido contra o PocketBase. */
+  imagemUrl?: string
 }
 
 export interface TabelaPreco {

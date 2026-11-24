@@ -21,6 +21,11 @@ export default function CategoryPage() {
     grupoPai === 'todos'
       ? 'Catálogo completo'
       : (banco.gruposFilhos.find((item) => slug(item.grupoPai) === grupoPai)?.grupoPai ?? grupoPai)
+  /**
+   * Imagem do Grupo Pai (registro próprio, nome === grupoPai) para o banner do topo.
+   * Sem registro/sem imagem o cabeçalho fica exatamente como era antes.
+   */
+  const grupoPaiImagemUrl = banco.gruposFilhos.find((item) => item.nome === grupoNome)?.imagemUrl
   const filhoNome = grupoFilho
     ? banco.gruposFilhos.find((item) => slug(item.nome) === grupoFilho)?.nome
     : undefined
@@ -123,15 +128,26 @@ export default function CategoryPage() {
         )}
       </nav>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-accent">
-            Catálogo institucional
-          </p>
-          <h1 className="mt-1 text-3xl font-bold text-brand">{filhoNome ?? grupoNome}</h1>
-          <p className="mt-2 text-sm text-slate-500">
-            {filtrados.length}{' '}
-            {filtrados.length === 1 ? 'produto encontrado' : 'produtos encontrados'}
-          </p>
+        <div className="flex items-center gap-4">
+          {grupoPaiImagemUrl && !grupoFilho && (
+            <img
+              src={grupoPaiImagemUrl}
+              alt={`Imagem da categoria ${grupoNome}`}
+              width={96}
+              height={96}
+              className="h-24 w-24 shrink-0 rounded-lg border border-slate-200 object-cover shadow-sm"
+            />
+          )}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-accent">
+              Catálogo institucional
+            </p>
+            <h1 className="mt-1 text-3xl font-bold text-brand">{filhoNome ?? grupoNome}</h1>
+            <p className="mt-2 text-sm text-slate-500">
+              {filtrados.length}{' '}
+              {filtrados.length === 1 ? 'produto encontrado' : 'produtos encontrados'}
+            </p>
+          </div>
         </div>
         <Link
           to="/solicitar-orcamento"

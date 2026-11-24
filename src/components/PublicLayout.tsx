@@ -20,6 +20,13 @@ export function PublicLayout() {
         new Set(banco.gruposFilhos.filter((item) => item.ativo).map((item) => item.grupoPai)),
       ).map((nome) => ({
         nome,
+        // imagem do registro do Grupo Pai (nome === grupoPai); fallback: menor ordemExibicao
+        imagemUrl: (
+          banco.gruposFilhos.find((item) => item.nome === nome) ??
+          banco.gruposFilhos
+            .filter((item) => item.grupoPai === nome)
+            .sort((a, b) => a.ordemExibicao - b.ordemExibicao)[0]
+        )?.imagemUrl,
         filhos: banco.gruposFilhos
           .filter((item) => item.ativo && item.grupoPai === nome)
           .sort((a, b) => a.ordemExibicao - b.ordemExibicao),
@@ -148,6 +155,23 @@ export function PublicLayout() {
                       }}
                       className={`flex w-full items-center rounded-md px-3 py-3 text-left text-sm font-semibold ${grupoAtivo === grupo.nome || (!grupoAtivo && indice === 0) ? 'bg-white text-brand shadow-sm' : 'text-slate-600 hover:bg-white'}`}
                     >
+                      {grupo.imagemUrl ? (
+                        <img
+                          src={grupo.imagemUrl}
+                          alt=""
+                          width={48}
+                          height={48}
+                          className="mr-3 h-12 w-12 shrink-0 rounded-md object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="brand-accent mr-3 grid h-12 w-12 shrink-0 place-items-center rounded-md text-lg font-bold text-white"
+                        >
+                          {grupo.nome.slice(0, 1)}
+                        </span>
+                      )}
                       {grupo.nome}
                       <ChevronRight className="ml-auto h-4 w-4" />
                     </Link>
