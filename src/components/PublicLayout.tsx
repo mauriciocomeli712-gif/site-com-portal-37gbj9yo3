@@ -136,15 +136,21 @@ export function PublicLayout() {
                     Departamentos
                   </p>
                   {grupos.map((grupo, indice) => (
-                    <button
+                    <Link
                       key={grupo.nome}
+                      to={`/categoria/${slug(grupo.nome)}`}
                       onMouseEnter={() => setGrupoAtivo(grupo.nome)}
-                      onClick={() => setGrupoAtivo(grupoAtivo === grupo.nome ? '' : grupo.nome)}
+                      // o clique abre a categoria do PRÓPRIO grupo: alternar aqui fazia
+                      // o mouseenter já ativo ser desligado e o painel cair no 1º grupo
+                      onClick={() => {
+                        setGrupoAtivo(grupo.nome)
+                        setMenuAberto(false)
+                      }}
                       className={`flex w-full items-center rounded-md px-3 py-3 text-left text-sm font-semibold ${grupoAtivo === grupo.nome || (!grupoAtivo && indice === 0) ? 'bg-white text-brand shadow-sm' : 'text-slate-600 hover:bg-white'}`}
                     >
                       {grupo.nome}
                       <ChevronRight className="ml-auto h-4 w-4" />
-                    </button>
+                    </Link>
                   ))}
                 </div>
                 <div className="p-5">
