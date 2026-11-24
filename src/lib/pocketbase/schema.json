@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-24T17:31:53.622Z",
+  "generatedAt": "2026-11-24T17:59:51.127Z",
   "collections": [
     {
       "name": "users",
@@ -98,6 +98,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "imagem",
+          "type": "file",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
