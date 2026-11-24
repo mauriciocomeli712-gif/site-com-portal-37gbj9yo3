@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { id, percentual } from '@/lib/format'
-import { useSolar } from '@/store/SolarStore'
+import { mensagemErro, useSolar } from '@/store/SolarStore'
 import type { CondicaoPagamento } from '@/types'
 
 const vazio: CondicaoPagamento = {
@@ -26,13 +26,18 @@ export default function AdminConditionsPage() {
     })
     setEdicao(null)
   }
-  const excluir = (c: CondicaoPagamento) => {
+  const excluir = async (c: CondicaoPagamento) => {
     if (banco.documentos.some((d) => d.condicaoPagamentoId === c.id))
       return alert('Condição usada em documentos; desative em vez de excluir.')
-    if (window.confirm(`Excluir ${c.nome}?`))
-      atualizarBanco((r) => {
+    if (!window.confirm(`Excluir ${c.nome}?`)) return
+    try {
+      await atualizarBanco((r) => {
         r.condicoes = r.condicoes.filter((x) => x.id !== c.id)
       })
+      alert(`${c.nome} excluída.`)
+    } catch (e) {
+      alert(mensagemErro(e))
+    }
   }
   return (
     <AdminPage

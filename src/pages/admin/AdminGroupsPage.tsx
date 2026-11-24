@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { AlertTriangle, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { id, percentual } from '@/lib/format'
-import { useSolar } from '@/store/SolarStore'
+import { mensagemErro, useSolar } from '@/store/SolarStore'
 import type { GrupoFilho } from '@/types'
 
 export default function AdminGroupsPage() {
   const { banco, atualizarBanco } = useSolar()
   const pais = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai)))
   const [edicao, setEdicao] = useState<GrupoFilho | null>(null)
+  const [mensagem, setMensagem] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null)
   const novo = (pai = pais[0] ?? '') =>
     setEdicao({
       id: id('gf'),
@@ -18,25 +19,70 @@ export default function AdminGroupsPage() {
       ordemExibicao: banco.gruposFilhos.filter((item) => item.grupoPai === pai).length + 1,
       ativo: true,
     })
-  const salvar = () => {
+  const salvar = async () => {
     if (!edicao?.nome.trim() || !edicao.grupoPai.trim())
-      return alert('Informe Grupo Pai e nome do Grupo Filho.')
-    atualizarBanco((rascunho) => {
-      const indice = rascunho.gruposFilhos.findIndex((item) => item.id === edicao.id)
-      if (indice >= 0) rascunho.gruposFilhos[indice] = edicao
-      else rascunho.gruposFilhos.push(edicao)
-    })
+      return setMensagem({ tipo: 'erro', texto: 'Informe Grupo Pai e nome do Grupo Filho.' })
+    try {
+      await atualizarBanco((rascunho) => {
+        const indice = rascunho.gruposFilhos.findIndex((item) => item.id === edicao.id)
+        if (indice >= 0) rascunho.gruposFilhos[indice] = edicao
+        else rascunho.gruposFilhos.push(edicao)
+      })
+    } catch (e) {
+      return setMensagem({ tipo: 'erro', texto: mensagemErro(e) })
+    }
     setEdicao(null)
+    setMensagem({ tipo: 'ok', texto: 'Grupo salvo com sucesso.' })
   }
-  const excluir = (grupo: GrupoFilho) => {
-    if (banco.produtos.some((p) => p.grupoFilho === grupo.nome))
-      return alert(
-        'O grupo possui produtos vinculados e não pode ser excluído. Desative-o ou mova os produtos.',
-      )
+  const produtosDoGrupo = (nome: string) => banco.produtos.filter((p) => p.grupoFilho === nome)
+  const filhosDoPai = (pai: string) => banco.gruposFilhos.filter((g) => g.grupoPai === pai)
+  const excluir = async (grupo: GrupoFilho) => {
+    const vinculados = produtosDoGrupo(grupo.nome)
+    if (vinculados.length > 0)
+      return setMensagem({
+        tipo: 'erro',
+        texto: `Existem ${vinculados.length} produto(s) no grupo ${grupo.nome} — mova-os antes de excluir.`,
+      })
     if (!window.confirm(`Excluir o grupo ${grupo.nome}?`)) return
-    atualizarBanco((rascunho) => {
-      rascunho.gruposFilhos = rascunho.gruposFilhos.filter((item) => item.id !== grupo.id)
-    })
+    try {
+      await atualizarBanco((rascunho) => {
+        rascunho.gruposFilhos = rascunho.gruposFilhos.filter((item) => item.id !== grupo.id)
+      })
+      setMensagem({ tipo: 'ok', texto: `Grupo ${grupo.nome} excluído.` })
+    } catch (e) {
+      setMensagem({ tipo: 'erro', texto: mensagemErro(e) })
+    }
+  }
+  /** Exclui o Grupo Pai e todos os seus filhos após confirmação explícita; bloqueia com produtos. */
+  const excluirPai = async (pai: string) => {
+    const filhos = filhosDoPai(pai)
+    const nomesFilhos = filhos.map((f) => f.nome)
+    const vinculados = banco.produtos.filter(
+      (p) => p.grupoPai === pai || nomesFilhos.includes(p.grupoFilho),
+    )
+    if (vinculados.length > 0)
+      return setMensagem({
+        tipo: 'erro',
+        texto: `Existem ${vinculados.length} produto(s) no grupo ${pai} (ou nos seus filhos) — mova-os antes de excluir.`,
+      })
+    if (filhos.length > 0) {
+      const lista = nomesFilhos.join(', ')
+      const ok = window.confirm(
+        `${pai} possui ${filhos.length} grupo(s) filho(s): ${lista}.\n\n` +
+          'A exclusão apaga o grupo pai e TODOS os grupos filhos listados. Continuar?',
+      )
+      if (!ok) return
+    } else if (!window.confirm(`Excluir o grupo pai ${pai}?`)) return
+    try {
+      await atualizarBanco((rascunho) => {
+        rascunho.gruposFilhos = rascunho.gruposFilhos.filter(
+          (item) => item.grupoPai !== pai && item.nome !== pai,
+        )
+      })
+      setMensagem({ tipo: 'ok', texto: `Grupo pai ${pai} e seus filhos excluídos.` })
+    } catch (e) {
+      setMensagem({ tipo: 'erro', texto: mensagemErro(e) })
+    }
   }
   return (
     <AdminPage
@@ -52,6 +98,24 @@ export default function AdminGroupsPage() {
         </button>
       }
     >
+      {mensagem && (
+        <div
+          role="status"
+          className={`mb-4 flex items-start gap-2 rounded-lg px-4 py-3 text-sm font-semibold ${
+            mensagem.tipo === 'erro' ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'
+          }`}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{mensagem.texto}</span>
+          <button
+            onClick={() => setMensagem(null)}
+            className="ml-auto shrink-0 rounded px-2 text-xs font-bold"
+            aria-label="Fechar mensagem"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <div className="grid gap-5 lg:grid-cols-3">
         {pais.map((pai) => (
           <section key={pai} className="surface overflow-hidden">
@@ -62,13 +126,23 @@ export default function AdminGroupsPage() {
                 </p>
                 <h2 className="mt-1 font-bold">{pai}</h2>
               </div>
-              <button
-                onClick={() => novo(pai)}
-                className="grid h-9 w-9 place-items-center rounded-lg bg-white/10"
-                aria-label={`Adicionar filho a ${pai}`}
-              >
-                <Plus className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => novo(pai)}
+                  className="grid h-9 w-9 place-items-center rounded-lg bg-white/10"
+                  aria-label={`Adicionar filho a ${pai}`}
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => excluirPai(pai)}
+                  className="grid h-9 w-9 place-items-center rounded-lg bg-white/10"
+                  aria-label={`Excluir grupo pai ${pai}`}
+                  title="Excluir grupo pai"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
             </header>
             <div className="divide-y">
               {banco.gruposFilhos

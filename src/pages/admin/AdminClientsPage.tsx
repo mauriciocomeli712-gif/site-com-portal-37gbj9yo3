@@ -72,13 +72,18 @@ export default function AdminClientsPage() {
     }
     setEdicao(null)
   }
-  const excluir = (c: Cliente) => {
+  const excluir = async (c: Cliente) => {
     if (banco.documentos.some((d) => d.clienteId === c.codigo))
       return alert('Cliente possui documentos e não pode ser excluído.')
-    if (window.confirm(`Excluir ${c.fantasia}?`))
-      atualizarBanco((r) => {
+    if (!window.confirm(`Excluir ${c.fantasia}?`)) return
+    try {
+      await atualizarBanco((r) => {
         r.clientes = r.clientes.filter((x) => x.codigo !== c.codigo)
       })
+      alert(`${c.fantasia} excluído.`)
+    } catch (e) {
+      alert(mensagemErro(e))
+    }
   }
   const exportar = () =>
     downloadTexto(

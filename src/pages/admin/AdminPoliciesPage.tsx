@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { dataBR, id, percentual } from '@/lib/format'
-import { useSolar } from '@/store/SolarStore'
+import { mensagemErro, useSolar } from '@/store/SolarStore'
 import type { PoliticaComissao, TipoPolitica } from '@/types'
 
 export default function AdminPoliciesPage() {
@@ -27,13 +27,18 @@ export default function AdminPoliciesPage() {
     })
     setEdicao(null)
   }
-  const excluir = (politica: PoliticaComissao) => {
+  const excluir = async (politica: PoliticaComissao) => {
     if (banco.vendedores.some((v) => v.politicaComissaoId === politica.id))
       return alert('Há vendedores vinculados. A política não pode ser excluída.')
-    if (window.confirm(`Excluir ${politica.nome}?`))
-      atualizarBanco((r) => {
+    if (!window.confirm(`Excluir ${politica.nome}?`)) return
+    try {
+      await atualizarBanco((r) => {
         r.politicas = r.politicas.filter((p) => p.id !== politica.id)
       })
+      alert(`${politica.nome} excluída.`)
+    } catch (e) {
+      alert(mensagemErro(e))
+    }
   }
   const resumo = (p: PoliticaComissao) =>
     p.tipo === 'fixa_venda'

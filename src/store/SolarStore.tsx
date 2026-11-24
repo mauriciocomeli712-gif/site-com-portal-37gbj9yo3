@@ -544,7 +544,11 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
 
   const salvarGrupo = useCallback(
     async (grupo: Partial<GrupoFilho> & { nome: string; grupoPai: string }) => {
-      const existente = dados?.gruposFilhos.find((item) => item.nome === grupo.nome)
+      // preferência por id (renomear um grupo existente não pode criar duplicata);
+      // ids gerados no cliente ('gf…') caem na busca por nome
+      const existente =
+        dados?.gruposFilhos.find((item) => item.id === grupo.id) ??
+        dados?.gruposFilhos.find((item) => item.nome === grupo.nome)
       const carga = {
         nome: grupo.nome,
         grupoPai: grupo.grupoPai,
@@ -837,7 +841,7 @@ const perfilDe = (email?: string): Sessao['perfil'] => {
   return 'vendedor'
 }
 
-/** sincroniza uma lista: atualiza os existentes e cria os novos (por chave de negócio) */
+/** sincroniza uma lista: cria os novos, atualiza os alterados e EXCLUI os removidos do rascunho */
 const sincronizar = async <T extends { id: string }>(
   colecao: string,
   chave: 'id' | 'codigo',
@@ -854,7 +858,9 @@ const sincronizar = async <T extends { id: string }>(
   for (const item of alterados) {
     if (!novos.includes(item)) await persistir(item)
   }
-  void colecao
+  // removidos: estavam no banco e sumiram do rascunho — apaga de verdade no PocketBase
+  const removidos = antes.filter((item) => !depois.some((novo) => novo[chave] === item[chave]))
+  for (const item of removidos) await pb.collection(colecao).delete(item.id)
 }
 
 export const useSolar = () => {
