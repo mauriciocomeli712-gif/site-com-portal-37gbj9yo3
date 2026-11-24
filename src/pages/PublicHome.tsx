@@ -25,7 +25,19 @@ export default function PublicHome() {
     .sort((a, b) => (volumes.get(b.codigo) ?? 0) - (volumes.get(a.codigo) ?? 0))
     .slice(0, 10)
   const oportunidades = ativos.filter((produto) => produto.precoOferta !== undefined).slice(0, 10)
-  const grupos = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai)))
+  // mesmos nomes/imagens do mega-menu: imagem do registro do Grupo Pai
+  // (nome === grupoPai); fallback: menor ordemExibicao
+  const grupos = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai))).map(
+    (nome) => ({
+      nome,
+      imagemUrl: (
+        banco.gruposFilhos.find((item) => item.nome === nome) ??
+        banco.gruposFilhos
+          .filter((item) => item.grupoPai === nome)
+          .sort((a, b) => a.ordemExibicao - b.ordemExibicao)[0]
+      )?.imagemUrl,
+    }),
+  )
   const beneficios = [
     [
       'Mix para sua operação',
@@ -125,26 +137,33 @@ export default function PublicHome() {
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             {grupos.map((grupo, indice) => {
-              const amostra = ativos.find((produto) => produto.grupoPai === grupo)
+              const amostra = ativos.find((produto) => produto.grupoPai === grupo.nome)
               return (
                 <Link
-                  key={grupo}
-                  to={`/categoria/${slug(grupo)}`}
+                  key={grupo.nome}
+                  to={`/categoria/${slug(grupo.nome)}`}
                   className="surface soft-elevate group relative min-h-44 overflow-hidden p-6"
                 >
-                  {amostra && (
+                  {grupo.imagemUrl ? (
                     <img
-                      src={amostra.imagem}
+                      src={grupo.imagemUrl}
                       alt=""
                       className="absolute inset-y-0 right-0 h-full w-1/2 object-cover opacity-30 transition group-hover:opacity-45"
                     />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-2 bottom-0 select-none text-[7rem] font-black leading-none text-slate-100"
+                    >
+                      {grupo.nome.slice(0, 1)}
+                    </span>
                   )}
                   <div className="relative max-w-[65%]">
                     <span className="text-xs font-bold text-accent">0{indice + 1}</span>
-                    <h3 className="mt-3 text-xl font-bold text-brand">{grupo}</h3>
+                    <h3 className="mt-3 text-xl font-bold text-brand">{grupo.nome}</h3>
                     <p className="mt-2 text-sm text-slate-500">
                       {banco.gruposFilhos
-                        .filter((filho) => filho.grupoPai === grupo)
+                        .filter((filho) => filho.grupoPai === grupo.nome)
                         .map((filho) => filho.nome)
                         .join(' · ')}
                     </p>
