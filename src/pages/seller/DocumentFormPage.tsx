@@ -94,25 +94,9 @@ export default function DocumentFormPage({
     }
   }
 
-  // seletor geral: define a tabela padrão e aplica a todos os itens
-  const trocarTabela = (nova: 1 | 2 | 3) => {
-    setTabela(nova)
-    setItens((atuais) =>
-      atuais.map((item) => {
-        const produto = dados.produtos.find((valor) => valor.codigo === item.codigo)!
-        const precoTabela = produto.precos[nova]
-        const precoNegociado = bonificacao ? 0 : precoTabela
-        return {
-          ...item,
-          tabela: nova,
-          precoTabela,
-          precoNegociado,
-          descontoItem: bonificacao ? 100 : 0,
-          total: precoNegociado * item.quantidade,
-        }
-      }),
-    )
-  }
+  // seletor geral: define apenas a tabela padrão para itens NOVOS;
+  // os itens já presentes mantêm a tabela escolhida em cada linha
+  const trocarTabela = (nova: 1 | 2 | 3) => setTabela(nova)
 
   // seletor da linha: cada item pode usar sua própria tabela
   const trocarTabelaItem = (codigo: string, nova: 1 | 2 | 3) =>
