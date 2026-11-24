@@ -117,6 +117,8 @@ export interface ItemDocumento {
   descricao: string
   grupoFilho: string
   quantidade: number
+  /** Tabela de preço deste item (1, 2 ou 3). Ausente em documentos antigos: vale a tabela do documento. */
+  tabela?: 1 | 2 | 3
   precoTabela: number
   precoNegociado: number
   descontoItem: number

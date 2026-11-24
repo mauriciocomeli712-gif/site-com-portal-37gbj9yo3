@@ -56,6 +56,7 @@ export default function DocumentFormPage({
         descricao: produto.descricao,
         grupoFilho: produto.grupoFilho,
         quantidade: produto.multiploVenda,
+        tabela,
         precoTabela,
         precoNegociado,
         descontoItem: bonificacao ? 100 : 0,
@@ -93,6 +94,7 @@ export default function DocumentFormPage({
     }
   }
 
+  // seletor geral: define a tabela padrão e aplica a todos os itens
   const trocarTabela = (nova: 1 | 2 | 3) => {
     setTabela(nova)
     setItens((atuais) =>
@@ -102,6 +104,7 @@ export default function DocumentFormPage({
         const precoNegociado = bonificacao ? 0 : precoTabela
         return {
           ...item,
+          tabela: nova,
           precoTabela,
           precoNegociado,
           descontoItem: bonificacao ? 100 : 0,
@@ -110,6 +113,26 @@ export default function DocumentFormPage({
       }),
     )
   }
+
+  // seletor da linha: cada item pode usar sua própria tabela
+  const trocarTabelaItem = (codigo: string, nova: 1 | 2 | 3) =>
+    setItens((atuais) =>
+      atuais.map((item) => {
+        if (item.codigo !== codigo) return item
+        const produto = dados.produtos.find((valor) => valor.codigo === codigo)
+        if (!produto) return item
+        const precoTabela = produto.precos[nova]
+        const precoNegociado = bonificacao ? 0 : precoTabela
+        return {
+          ...item,
+          tabela: nova,
+          precoTabela,
+          precoNegociado,
+          descontoItem: bonificacao ? 100 : 0,
+          total: Math.round(precoNegociado * item.quantidade * 100) / 100,
+        }
+      }),
+    )
 
   const subtotal = itens.reduce((soma, item) => soma + item.total, 0)
   const total = Math.max(0, subtotal - descontoGeral + acrescimoGeral)
@@ -213,7 +236,7 @@ export default function DocumentFormPage({
                 </select>
               </label>
               <label className="text-sm font-semibold">
-                Tabela de preço
+                Tabela padrão dos itens
                 <select
                   value={tabela}
                   onChange={(e) => trocarTabela(Number(e.target.value) as 1 | 2 | 3)}
@@ -284,6 +307,7 @@ export default function DocumentFormPage({
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
                     <th className="px-3 py-3">Produto</th>
+                    <th className="px-3 py-3">Tabela</th>
                     <th className="px-3 py-3">Quantidade</th>
                     <th className="px-3 py-3 text-right">Preço tabela</th>
                     {!bonificacao && <th className="px-3 py-3 text-right">Negociação %</th>}
@@ -312,6 +336,22 @@ export default function DocumentFormPage({
                           <span className="text-[10px] text-slate-400">
                             Múltiplo {produto.multiploVenda}
                           </span>
+                        </td>
+                        <td className="px-3 py-3">
+                          <select
+                            aria-label={`Tabela de preço do item ${item.codigo}`}
+                            value={item.tabela ?? tabela}
+                            onChange={(e) =>
+                              trocarTabelaItem(item.codigo, Number(e.target.value) as 1 | 2 | 3)
+                            }
+                            className="h-10 w-28 rounded-lg border bg-white px-2"
+                          >
+                            {dados.tabelas.map((opcao) => (
+                              <option key={opcao.id} value={opcao.id}>
+                                {opcao.nome}
+                              </option>
+                            ))}
+                          </select>
                         </td>
                         <td className="px-3 py-3">
                           <input

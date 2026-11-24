@@ -14,6 +14,7 @@ import {
 import { SolarLogo } from '@/components/SolarLogo'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { comissaoDoDocumento } from '@/lib/comissao'
+import { listarTabelasDoDocumento, tabelaDoItem } from '@/lib/tabelaItem'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
@@ -49,6 +50,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
     (item) => item.id === documento.vendedorId || item.usuario === documento.vendedorId,
   )
   const condicao = banco.condicoes.find((item) => item.id === documento.condicaoPagamentoId)
+  const tabelasDoDocumento = listarTabelasDoDocumento(documento)
   const comissao = comissaoDoDocumento(banco, documento)
   const origem = documento.pedidoOrigem
     ? banco.documentos.find((item) => item.id === documento.pedidoOrigem)
@@ -227,7 +229,9 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Condição comercial
             </p>
-            <p className="mt-1 font-bold text-brand">Tabela {documento.tabelaPreco}</p>
+            <p className="mt-1 font-bold text-brand">
+              {tabelasDoDocumento.length > 1 ? 'Por item' : `Tabela ${tabelasDoDocumento[0]}`}
+            </p>
             <p className="mt-1 text-xs leading-5 text-slate-500">
               {condicao?.nome}
               <br />
@@ -240,6 +244,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
             <thead>
               <tr className="border-b-2 border-slate-300 text-[10px] uppercase text-slate-500">
                 <th className="py-3">Código / produto</th>
+                <th className="py-3">Tabela</th>
                 <th className="py-3 text-right">Quantidade</th>
                 <th className="py-3 text-right">Preço tabela</th>
                 <th className="py-3 text-right">Preço negociado</th>
@@ -254,6 +259,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
                     <br />
                     <span>{item.descricao}</span>
                   </td>
+                  <td className="py-4 tabular">T{tabelaDoItem(item, documento.tabelaPreco)}</td>
                   <td className="py-4 text-right tabular">{item.quantidade}</td>
                   <td className="py-4 text-right tabular">{moeda(item.precoTabela)}</td>
                   <td className="py-4 text-right tabular">{moeda(item.precoNegociado)}</td>

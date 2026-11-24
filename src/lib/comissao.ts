@@ -5,6 +5,7 @@ import type {
   SolarDatabase,
   Vendedor,
 } from '@/types'
+import { tabelaDoItem } from '@/lib/tabelaItem'
 
 /** Subconjunto do banco exigido para calcular comissão (SolarData e SolarDatabase satisfazem). */
 type BancoComissao = Pick<SolarDatabase, 'vendedores' | 'politicas' | 'gruposFilhos'>
@@ -50,7 +51,7 @@ export const calcularComissao = (
         codigo: item.codigo,
         produto: item.descricao,
         grupoFilho: item.grupoFilho,
-        tabela: documento.tabelaPreco,
+        tabela: tabelaDoItem(item, documento.tabelaPreco),
         base: 0,
         percentual: 0,
         valor: 0,
@@ -66,14 +67,16 @@ export const calcularComissao = (
 
   const linhas = documento.itens.map((item) => {
     const base = Math.max(0, item.total * fatorGeral)
+    const tabela = tabelaDoItem(item, documento.tabelaPreco)
     let percentual = 0
 
     if (politica.tipo === 'fixa_venda') percentual = politica.percentualFixo ?? 0
     if (politica.tipo === 'sobre_tabela') {
+      // política por tabela: usa a tabela DAQUELE item
       percentual =
-        documento.tabelaPreco === 1
+        tabela === 1
           ? (politica.percTabela1 ?? 0)
-          : documento.tabelaPreco === 2
+          : tabela === 2
             ? (politica.percTabela2 ?? 0)
             : (politica.percTabela3 ?? 0)
     }
@@ -96,7 +99,7 @@ export const calcularComissao = (
       codigo: item.codigo,
       produto: item.descricao,
       grupoFilho: item.grupoFilho,
-      tabela: documento.tabelaPreco,
+      tabela,
       base,
       percentual,
       valor: Math.round(base * (percentual / 100) * 100) / 100,

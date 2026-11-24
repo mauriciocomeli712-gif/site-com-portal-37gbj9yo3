@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf'
 import type { Cliente, CondicaoPagamento, Configuracoes, Documento, Vendedor } from '@/types'
 import { moeda, dataBR } from '@/lib/format'
+import { listarTabelasDoDocumento, tabelaDoItem } from '@/lib/tabelaItem'
 
 const AZUL = [15, 42, 71] as const
 const LARANJA = [234, 88, 12] as const
@@ -254,7 +255,12 @@ export const gerarPdfDocumento = async (
   doc.text(`Emissão: ${dataBR(documento.dataCriacao)}`, MARGEM + 4, yMeta + 5.8)
   // o documento guarda só o ID do vendedor: o nome vem do registro resolvido pelo chamador
   doc.text(`Vendedor: ${vendedor?.nome || '—'}`, MARGEM + 62, yMeta + 5.8)
-  doc.text(`Tabela de preço: ${documento.tabelaPreco}`, MARGEM + 102, yMeta + 5.8)
+  const tabelas = listarTabelasDoDocumento(documento)
+  doc.text(
+    tabelas.length > 1 ? 'Tabela de preço: por item' : `Tabela de preço: ${tabelas[0]}`,
+    MARGEM + 102,
+    yMeta + 5.8,
+  )
   doc.text(`Status: ${documento.status}`, MARGEM + larguraUtil - 4, yMeta + 5.8, { align: 'right' })
 
   // ---------- tabela de itens ----------
@@ -283,7 +289,15 @@ export const gerarPdfDocumento = async (
     doc.setFontSize(8)
     doc.setTextColor(...TEXTO)
     doc.text(item.codigo, MARGEM + 2, y + 5)
-    doc.text(doc.splitTextToSize(item.descricao, larguraDesc)[0] ?? '', MARGEM + 20, y + 5)
+    doc.text(doc.splitTextToSize(item.descricao, larguraDesc - 9)[0] ?? '', MARGEM + 20, y + 5)
+    // marcador discreto da tabela deste item (T1, T2 ou T3), alinhado à direita da descrição
+    doc.setFontSize(6.5)
+    doc.setTextColor(...CINZA)
+    doc.text(`T${tabelaDoItem(item, documento.tabelaPreco)}`, MARGEM + 20 + larguraDesc, y + 5, {
+      align: 'right',
+    })
+    doc.setFontSize(8)
+    doc.setTextColor(...TEXTO)
     doc.text(String(item.quantidade), colunas[2].x, y + 5, { align: 'right' })
     doc.text(moeda(item.precoNegociado), colunas[3].x, y + 5, { align: 'right' })
     doc.text(moeda(item.total), colunas[4].x, y + 5, { align: 'right' })
