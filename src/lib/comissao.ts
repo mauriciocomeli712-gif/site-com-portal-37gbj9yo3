@@ -1,122 +1,111 @@
 import type {
   ComissaoDocumento,
   Documento,
+  LinhaComissao,
   PoliticaComissao,
-  SolarDatabase,
+  Produto,
+  TabelaPreco,
   Vendedor,
 } from '@/types'
 import { tabelaDoItem } from '@/lib/tabelaItem'
 
-/** Subconjunto do banco exigido para calcular comissão (SolarData e SolarDatabase satisfazem). */
-type BancoComissao = Pick<SolarDatabase, 'vendedores' | 'politicas' | 'gruposFilhos'>
-
-export const calcularPreco = (custo: number, margemPercentual: number) => {
-  const margem = margemPercentual / 100
-  if (margem >= 1) return 0
-  return Math.round((custo / (1 - margem)) * 100) / 100
+/** Margem aplicada ao produto NESTA tabela: grupo filho → grupo pai → global. */
+export const margemNaTabela = (produto: Produto, tabela?: TabelaPreco): number => {
+  const margens = tabela?.margensGrupo ?? {}
+  const doFilho = produto.grupoFilho ? margens[produto.grupoFilho] : undefined
+  if (doFilho != null && doFilho > 0) return doFilho
+  const doPai = produto.grupoPai ? margens[produto.grupoPai] : undefined
+  if (doPai != null && doPai > 0) return doPai
+  return tabela?.margem ?? 0
 }
 
-export const calcularComissao = (
-  banco: BancoComissao,
+/** Preço de venda do produto NESTA tabela: custo ÷ (1 − margem). */
+export const calcularPreco = (produto: Produto, tabela?: TabelaPreco): number => {
+  const margem = margemNaTabela(produto, tabela)
+  const fator = 1 - margem / 100
+  return fator > 0 ? produto.custo / fator : produto.custo
+}
+
+export const calcularComissao = (base: number, percentual: number): number =>
+  Math.round(base * (percentual / 100) * 100) / 100
+
+/** Percentual de comissão da política para UMA tabela ("sobre_tabela"). */
+export const percentualDaTabela = (
+  politica: PoliticaComissao | undefined,
+  tabelaId: string,
+): number => {
+  if (!politica) return 0
+  const mapa = politica.percTabela as unknown
+  if (mapa && typeof mapa === 'object') {
+    const valor = (mapa as Record<string, number | undefined>)[tabelaId]
+    if (valor != null) return valor
+  }
+  // legado: campos percTabela1/2/3, mapeados pelos nomes legados das tabelas
+  const legado: Record<string, number | undefined> = {
+    1: politica.percTabela1,
+    2: politica.percTabela2,
+    3: politica.percTabela3,
+  }
+  return legado[tabelaId] ?? 0
+}
+
+/**
+ * Comissão do documento, linha a linha:
+ * - fixa_venda: percentual fixo sobre o total negociado do item;
+ * - sobre_tabela: percentual da política PARA A TABELA DA LINHA;
+ * - sobre_grupo_filho: percentual de comissão do grupo do produto.
+ */
+export const comissaoDoDocumento = (
   documento: Documento,
-  vendedorInformado?: Vendedor,
-  politicaInformada?: PoliticaComissao,
+  produtos: Produto[],
+  vendedores: Vendedor[],
+  politicas: PoliticaComissao[],
+  tabelas: TabelaPreco[],
 ): ComissaoDocumento => {
-  const vendedor =
-    vendedorInformado ?? banco.vendedores.find((item) => item.id === documento.vendedorId)
-  const politica =
-    politicaInformada ?? banco.politicas.find((item) => item.id === vendedor?.politicaComissaoId)
-  const agora = new Date().toISOString()
+  const mapaProdutos = new Map(produtos.map((p) => [p.codigo, p]))
+  const mapaTabelas = new Map(tabelas.map((t) => [t.id, t]))
+  const vendedor = vendedores.find((v) => v.id === documento.vendedorId)
+  const politicaId = vendedor?.politicaComissaoId ?? ''
+  const politica = politicas.find((p) => p.id === politicaId && p.ativo)
 
-  if (!vendedor || !politica) {
-    return {
-      politicaId: '',
-      politicaNome: 'Política não localizada',
-      modalidade: 'fixa_venda',
-      vigenciaInicio: agora,
-      linhas: [],
-      total: 0,
-      calculadaEm: agora,
-      bloqueio: 'Vendedor ou política de comissão não localizado.',
-    }
-  }
-
-  if (documento.tipo === 'bonificacao' && !vendedor.comissionaBonificacao) {
-    return {
-      politicaId: politica.id,
-      politicaNome: politica.nome,
-      modalidade: politica.tipo,
-      vigenciaInicio: politica.vigenciaInicio,
-      linhas: documento.itens.map((item) => ({
-        codigo: item.codigo,
-        produto: item.descricao,
-        grupoFilho: item.grupoFilho,
-        tabela: tabelaDoItem(item, documento.tabelaPreco),
-        base: 0,
-        percentual: 0,
-        valor: 0,
-      })),
-      total: 0,
-      calculadaEm: agora,
-    }
-  }
-
-  const somaItens = documento.itens.reduce((soma, item) => soma + item.total, 0)
-  const fatorGeral = somaItens > 0 ? documento.total / somaItens : 0
+  const linhas: LinhaComissao[] = []
   let bloqueio: string | undefined
+  if (!vendedor) bloqueio = 'Vendedor do documento não encontrado no cadastro.'
+  else if (!politica) bloqueio = 'Política de comissão do vendedor inativa ou inexistente.'
 
-  const linhas = documento.itens.map((item) => {
-    const base = Math.max(0, item.total * fatorGeral)
-    const tabela = tabelaDoItem(item, documento.tabelaPreco)
+  for (const item of documento.itens) {
+    const produto = mapaProdutos.get(item.codigo)
+    const tabelaId = tabelaDoItem(item, documento.tabelaPreco)
+    const tabela = mapaTabelas.get(tabelaId)
+    const base = item.total
     let percentual = 0
 
-    if (politica.tipo === 'fixa_venda') percentual = politica.percentualFixo ?? 0
-    if (politica.tipo === 'sobre_tabela') {
-      // política por tabela: usa a tabela DAQUELE item
-      percentual =
-        tabela === 1
-          ? (politica.percTabela1 ?? 0)
-          : tabela === 2
-            ? (politica.percTabela2 ?? 0)
-            : (politica.percTabela3 ?? 0)
-    }
-    if (politica.tipo === 'sobre_grupo_filho') {
-      if (!item.grupoFilho) {
-        bloqueio = `O item ${item.codigo} — ${item.descricao} não possui Grupo Filho. Preencha o grupo antes de fechar o documento.`
-      } else {
-        const grupo = banco.gruposFilhos.find(
-          (grupoItem) => grupoItem.nome === item.grupoFilho && grupoItem.ativo,
-        )
-        if (!grupo || grupo.percentualComissao === null) {
-          bloqueio = `O Grupo Filho “${item.grupoFilho}” está sem comissão definida. O fechamento foi bloqueado.`
-        } else {
-          percentual = grupo.percentualComissao
-        }
-      }
+    if (politica) {
+      if (politica.tipo === 'fixa_venda') percentual = politica.percentualFixo ?? 0
+      else if (politica.tipo === 'sobre_tabela') percentual = percentualDaTabela(politica, tabelaId)
+      else if (politica.tipo === 'sobre_grupo_filho')
+        percentual = produto?.percentualComissaoDoGrupo ?? 0
     }
 
-    return {
+    linhas.push({
       codigo: item.codigo,
       produto: item.descricao,
       grupoFilho: item.grupoFilho,
-      tabela,
+      tabela: tabela?.nome ?? tabelaId,
       base,
       percentual,
-      valor: Math.round(base * (percentual / 100) * 100) / 100,
-    }
-  })
+      valor: calcularComissao(base, percentual),
+    })
+  }
 
   return {
-    politicaId: politica.id,
-    politicaNome: politica.nome,
-    modalidade: politica.tipo,
-    vigenciaInicio: politica.vigenciaInicio,
+    politicaId,
+    politicaNome: politica?.nome ?? documento.comissaoSnapshot?.politicaNome ?? '',
+    modalidade: politica?.tipo ?? documento.comissaoSnapshot?.modalidade ?? 'fixa_venda',
+    vigenciaInicio: politica?.vigenciaInicio ?? documento.comissaoSnapshot?.vigenciaInicio ?? '',
     linhas,
-    total: Math.round(linhas.reduce((soma, item) => soma + item.valor, 0) * 100) / 100,
-    calculadaEm: agora,
+    total: linhas.reduce((s, l) => s + l.valor, 0),
+    calculadaEm: new Date().toISOString(),
     bloqueio,
   }
 }
-
-export const comissaoDoDocumento = (banco: BancoComissao, documento: Documento) =>
-  documento.comissaoSnapshot ?? calcularComissao(banco, documento)

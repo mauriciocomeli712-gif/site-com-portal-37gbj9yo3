@@ -24,7 +24,7 @@ export interface Produto {
 }
 
 export type ProdutoVendedor = Omit<Produto, 'custo' | 'precoOferta'> & {
-  precos: Record<1 | 2 | 3, number>
+  precos: Record<string, number>
 }
 
 export interface Cliente {
@@ -76,6 +76,7 @@ export interface PoliticaComissao {
   nome: string
   tipo: TipoPolitica
   percentualFixo?: number
+  /** Comissão por tabela de preço: chave = id da tabela (para políticas "sobre_tabela"). */
   percTabela1?: number
   percTabela2?: number
   percTabela3?: number
@@ -96,10 +97,28 @@ export interface GrupoFilho {
   imagemUrl?: string
 }
 
+/** Faixa de desconto por valor: a partir de "valorMinimo" (R$) do item, o desconto pode ir até "descontoMaximo" (%). */
+export interface FaixaDesconto {
+  valorMinimo: number
+  descontoMaximo: number
+}
+
+/** Margem de um grupo pai/filho numa tabela: chave = nome do grupo, valor = margem % (0 = usa a global). */
+export type MargensGrupo = Record<string, number>
+
 export interface TabelaPreco {
-  id: 1 | 2 | 3
+  id: string
   nome: string
+  /** Margem global padrão da tabela (usada quando o grupo não tem margem específica). */
   margem: number
+  /** Faixas de desconto por valor do item (teto de negociação). Vazio = sem desconto por faixa. */
+  faixas?: FaixaDesconto[]
+  /** Margem por grupo pai/filho: "Cobertura" → 25. Ausente/0 = usa a margem global. */
+  margensGrupo?: MargensGrupo
+  ativo: boolean
+  ordem: number
+  /** Nome legado ("Tabela 1 — Atacado") que este registro substitui, para mapear documentos antigos. */
+  legado?: string
 }
 
 export interface CondicaoPagamento {
@@ -117,8 +136,8 @@ export interface ItemDocumento {
   descricao: string
   grupoFilho: string
   quantidade: number
-  /** Tabela de preço deste item (1, 2 ou 3). Ausente em documentos antigos: vale a tabela do documento. */
-  tabela?: 1 | 2 | 3
+  /** Id da tabela de preço deste item. Ausente em documentos antigos: vale a tabela do documento. */
+  tabela?: string
   precoTabela: number
   precoNegociado: number
   descontoItem: number
@@ -129,7 +148,7 @@ export interface LinhaComissao {
   codigo: string
   produto: string
   grupoFilho: string
-  tabela: number
+  tabela: string
   base: number
   percentual: number
   valor: number
@@ -154,7 +173,8 @@ export interface Documento {
   dataCriacao: string
   clienteId: string
   vendedorId: string
-  tabelaPreco: 1 | 2 | 3
+  /** Id da tabela de preço padrão do documento (string — documentos antigos guardam 1/2/3). */
+  tabelaPreco: string
   condicaoPagamentoId: string
   itens: ItemDocumento[]
   subtotal: number
