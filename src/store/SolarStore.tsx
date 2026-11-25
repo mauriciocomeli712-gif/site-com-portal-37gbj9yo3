@@ -8,7 +8,7 @@ import {
   mapearNotificacao,
   type SolarData,
 } from '@/lib/pb-data'
-import { comissaoDoDocumento } from '@/lib/comissao'
+import { calcularPreco, comissaoDoDocumento } from '@/lib/comissao'
 import { somenteDigitos } from '@/lib/format'
 import type {
   Aviso,
@@ -332,6 +332,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         dados.vendedores,
         dados.politicas,
         dados.tabelas,
+        dados.gruposFilhos,
       )
       if (comissao.bloqueio) throw new Error(comissao.bloqueio)
       documento.comissaoSnapshot = comissao
@@ -351,6 +352,11 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      // tabelaPrecoId: id do registro da tabela padrão do documento (legado 1|2|3
+      // quando os itens usam as tabelas antigas); itens guardam a tabela da linha.
+      const tabelaPadrao =
+        dados.tabelas.find((t) => t.id === documento.tabelaPreco) ??
+        dados.tabelas.find((t) => t.legado === documento.tabelaPreco)
       const registro = await pb.collection('documentos').create({
         numero: documento.numero,
         tipo: documento.tipo,
@@ -359,6 +365,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         clienteId: documento.clienteId,
         vendedorId: documento.vendedorId,
         tabelaPreco: documento.tabelaPreco,
+        tabelaPrecoId: documento.tabelaPrecoId ?? tabelaPadrao?.id ?? '',
         condicaoPagamentoId: documento.condicaoPagamentoId,
         itens: JSON.stringify(documento.itens),
         subtotal: documento.subtotal,

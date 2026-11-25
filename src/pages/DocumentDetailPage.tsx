@@ -51,7 +51,14 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
   )
   const condicao = banco.condicoes.find((item) => item.id === documento.condicaoPagamentoId)
   const tabelasDoDocumento = listarTabelasDoDocumento(documento)
-  const comissao = comissaoDoDocumento(banco, documento)
+  const comissao = comissaoDoDocumento(
+    documento,
+    banco.produtos,
+    banco.vendedores,
+    banco.politicas,
+    banco.tabelas,
+    banco.gruposFilhos,
+  )
   const origem = documento.pedidoOrigem
     ? banco.documentos.find((item) => item.id === documento.pedidoOrigem)
     : undefined

@@ -229,7 +229,8 @@ export const mapearDocumento = (r: RecordModel): Documento => ({
   dataCriacao: dataIso(r.dataCriacao ?? r.created),
   clienteId: texto(r.clienteId),
   vendedorId: texto(r.vendedorId),
-  tabelaPreco: numero(r.tabelaPreco, 1) as 1 | 2 | 3,
+  tabelaPreco: texto(r.tabelaPreco, '1'),
+  tabelaPrecoId: texto(r.tabelaPrecoId) || undefined,
   condicaoPagamentoId: texto(r.condicaoPagamentoId),
   itens: (() => {
     const lidos = json<Documento['itens']>(r.itens, [])

@@ -1,6 +1,7 @@
 import type {
   ComissaoDocumento,
   Documento,
+  GrupoFilho,
   ItemDocumento,
   LinhaComissao,
   PoliticaComissao,
@@ -8,7 +9,7 @@ import type {
   TabelaPreco,
   Vendedor,
 } from '@/types'
-import { tabelaDoItem } from '@/lib/tabelaItem'
+import { tabelaDoItem, tetoDescontoDoItem } from '@/lib/tabelaItem'
 
 /** Margem aplicada ao produto NESTA tabela: grupo filho → grupo pai → global. */
 export const margemNaTabela = (produto: Produto, tabela?: TabelaPreco): number => {
@@ -78,6 +79,7 @@ export const comissaoDoDocumento = (
   vendedores: Vendedor[],
   politicas: PoliticaComissao[],
   tabelas: TabelaPreco[],
+  gruposFilhos: GrupoFilho[] = [],
 ): ComissaoDocumento => {
   const mapaProdutos = new Map(produtos.map((p) => [p.codigo, p]))
   const mapaTabelas = new Map(tabelas.map((t) => [t.id, t]))
@@ -101,7 +103,8 @@ export const comissaoDoDocumento = (
       if (politica.tipo === 'fixa_venda') percentual = politica.percentualFixo ?? 0
       else if (politica.tipo === 'sobre_tabela') percentual = percentualDaTabela(politica, tabelaId)
       else if (politica.tipo === 'sobre_grupo_filho')
-        percentual = produto?.percentualComissaoDoGrupo ?? 0
+        percentual =
+          gruposFilhos.find((g) => g.nome === produto?.grupoFilho)?.percentualComissao ?? 0
     }
 
     linhas.push({
@@ -138,7 +141,7 @@ export const tetoDescontoDaLinha = (
 ): number => {
   const tabelaId = tabelaDoItem(item, tabelaPrecoGeral)
   const tabela = tabelas.find((t) => t.id === tabelaId)
-  return tetoDescontoDoItem(item, tabela)
+  return tetoDescontoDoItem(tabela, item.precoTabela * item.quantidade)
 }
 
-export { tetoDescontoDoItem } from '@/lib/tabelaItem'
+export { tetoDescontoDoItem }

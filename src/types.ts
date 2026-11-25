@@ -177,6 +177,8 @@ export interface Documento {
   vendedorId: string
   /** Id da tabela de preço padrão do documento (string — documentos antigos guardam 1/2/3). */
   tabelaPreco: string
+  /** Id do registro PocketBase da tabela padrão (preenchido no create a partir de tabelaPreco). */
+  tabelaPrecoId?: string
   condicaoPagamentoId: string
   itens: ItemDocumento[]
   subtotal: number

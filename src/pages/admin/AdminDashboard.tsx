@@ -51,12 +51,12 @@ export default function AdminDashboard() {
           (soma, doc) =>
             soma +
             comissaoDoDocumento(
-              {
-                vendedores: banco.vendedores,
-                politicas: banco.politicas,
-                gruposFilhos: banco.gruposFilhos,
-              },
               doc,
+              banco.produtos,
+              banco.vendedores,
+              banco.politicas,
+              banco.tabelas,
+              banco.gruposFilhos,
             ).total,
           0,
         ),
