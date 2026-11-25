@@ -1,6 +1,7 @@
 import type {
   ComissaoDocumento,
   Documento,
+  ItemDocumento,
   LinhaComissao,
   PoliticaComissao,
   Produto,
@@ -29,30 +30,46 @@ export const calcularPreco = (produto: Produto, tabela?: TabelaPreco): number =>
 export const calcularComissao = (base: number, percentual: number): number =>
   Math.round(base * (percentual / 100) * 100) / 100
 
-/** Percentual de comissão da política para UMA tabela ("sobre_tabela"). */
+const numeroDe = (valor: unknown): number | undefined =>
+  typeof valor === 'number' ? valor : undefined
+
+/**
+ * Percentual de comissão da política para UMA tabela ("sobre_tabela").
+ * O mapa dinâmico `percTabelas` é a fonte: chave = id da tabela no banco.
+ * Fallback legado: T1/T2/T3 resolve para as tabelas marcadas como legadas.
+ */
 export const percentualDaTabela = (
   politica: PoliticaComissao | undefined,
   tabelaId: string,
 ): number => {
   if (!politica) return 0
-  const mapa = politica.percTabela as unknown
-  if (mapa && typeof mapa === 'object') {
-    const valor = (mapa as Record<string, number | undefined>)[tabelaId]
+  const mapa = politica.percTabelas
+  if (mapa) {
+    const valor = numeroDe(mapa[tabelaId])
     if (valor != null) return valor
   }
-  // legado: campos percTabela1/2/3, mapeados pelos nomes legados das tabelas
   const legado: Record<string, number | undefined> = {
-    1: politica.percTabela1,
-    2: politica.percTabela2,
-    3: politica.percTabela3,
+    '1': politica.percTabela1,
+    '2': politica.percTabela2,
+    '3': politica.percTabela3,
   }
   return legado[tabelaId] ?? 0
 }
 
 /**
+ * Percentual da política para um documento inteiro quando a linha não
+ * especifica tabela — usa a tabela geral do documento.
+ */
+export const percentualDaPolitica = (
+  politica: PoliticaComissao | undefined,
+  documento: Documento,
+): number => percentualDaTabela(politica, documento.tabelaPreco)
+
+/**
  * Comissão do documento, linha a linha:
  * - fixa_venda: percentual fixo sobre o total negociado do item;
- * - sobre_tabela: percentual da política PARA A TABELA DA LINHA;
+ * - sobre_tabela: percentual da política PARA A TABELA DA LINHA
+ *   (percTabelas dinâmico, com fallback legado T1/T2/T3);
  * - sobre_grupo_filho: percentual de comissão do grupo do produto.
  */
 export const comissaoDoDocumento = (
@@ -109,3 +126,19 @@ export const comissaoDoDocumento = (
     bloqueio,
   }
 }
+
+/**
+ * Teto de desconto (%) de UM item na tabela da sua linha: maior faixa de
+ * valor cujo limite mínimo ainda cabe no total negociado do item.
+ */
+export const tetoDescontoDaLinha = (
+  item: ItemDocumento,
+  tabelaPrecoGeral: string,
+  tabelas: TabelaPreco[],
+): number => {
+  const tabelaId = tabelaDoItem(item, tabelaPrecoGeral)
+  const tabela = tabelas.find((t) => t.id === tabelaId)
+  return tetoDescontoDoItem(item, tabela)
+}
+
+export { tetoDescontoDoItem } from '@/lib/tabelaItem'
