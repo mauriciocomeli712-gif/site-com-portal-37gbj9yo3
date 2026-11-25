@@ -9,10 +9,11 @@ import type {
   Notificacao,
   PoliticaComissao,
   Produto,
+  TabelaPreco,
   Unidade,
   Vendedor,
 } from '@/types'
-import type { CondicaoPagamento, TabelaPreco } from '@/types'
+import type { CondicaoPagamento } from '@/types'
 import type { RecordModel } from 'pocketbase'
 
 /**
@@ -34,7 +35,7 @@ export interface SolarData {
   avisos: Aviso[]
   configuracoes: Configuracoes
   sequencias: { orcamento: number; pedido: number; bonificacao: number }
-  /** Tabelas de preço derivadas das margens persistidas em configuracoesSite.margensTabelas. */
+  /** Tabelas de preço lidas da coleção tabelasPreco (ordenadas por `ordem`). */
   tabelas: TabelaPreco[]
   /** Id do registro singleton de configurações (usado nas atualizações). */
   configId?: string
@@ -179,8 +180,23 @@ export const mapearPolitica = (r: RecordModel): PoliticaComissao => ({
   percTabela1: r.percTabela1 == null ? undefined : numero(r.percTabela1),
   percTabela2: r.percTabela2 == null ? undefined : numero(r.percTabela2),
   percTabela3: r.percTabela3 == null ? undefined : numero(r.percTabela3),
+  // percTabelas: json { idDaTabela: % } — PocketBase pode devolver objeto parseado ou string crua
+  percTabelas: json<Record<string, number>>(r.percTabelas, {}),
   ativo: bool(r.ativo, true),
   vigenciaInicio: texto(r.vigenciaInicio),
+})
+
+export const mapearTabelaPreco = (r: RecordModel): TabelaPreco => ({
+  id: r.id,
+  nome: texto(r.nome),
+  margem: numero(r.margem),
+  // faixas/margensGrupo: json já parseado (array/objeto) ou string crua — json() trata ambos
+  faixas: (json<TabelaPreco['faixas']>(r.faixas, []) ?? []) as TabelaPreco['faixas'],
+  margensGrupo: (json<TabelaPreco['margensGrupo']>(r.margensGrupo, {}) ??
+    {}) as TabelaPreco['margensGrupo'],
+  ativo: bool(r.ativo, true),
+  ordem: numero(r.ordem),
+  legado: texto(r.legado) || undefined,
 })
 
 export const mapearGrupo = (r: RecordModel): GrupoFilho => ({
@@ -311,6 +327,7 @@ export async function carregarTudo(): Promise<SolarData> {
     leads,
     notificacoes,
     avisos,
+    tabelas,
     configRegistros,
   ] = await Promise.all([
     lista('produtos', mapearProduto, undefined, '-created'),
@@ -323,16 +340,10 @@ export async function carregarTudo(): Promise<SolarData> {
     lista('leads', mapearLead, undefined, '-created'),
     lista('notificacoes', mapearNotificacao, undefined, '-created'),
     lista('avisos', mapearAviso, undefined, '-created'),
+    lista('tabelasPreco', mapearTabelaPreco, undefined, 'ordem'),
     pb.collection('configuracoesSite').getList(1, 1),
   ])
   const configRegistro = configRegistros.items[0]
-  const margensBrutas = json<Record<string, number> | null>(configRegistro?.margensTabelas, null)
-  const margens = { 1: 35, 2: 25, 3: 15, ...(margensBrutas ?? {}) } as Record<1 | 2 | 3, number>
-  const tabelas: TabelaPreco[] = [
-    { id: 1, nome: 'Tabela 1 — Atacado', margem: margens[1] },
-    { id: 2, nome: 'Tabela 2 — Varejo', margem: margens[2] },
-    { id: 3, nome: 'Tabela 3 — Oferta', margem: margens[3] },
-  ]
   return {
     tabelas,
     produtos,

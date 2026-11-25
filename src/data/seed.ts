@@ -1,4 +1,4 @@
-import { calcularComissao, calcularPreco } from '@/lib/comissao'
+import { comissaoDoDocumento } from '@/lib/comissao'
 import { hashSenha } from '@/lib/format'
 import type {
   Cliente,
@@ -477,7 +477,7 @@ const produtos: Produto[] = catalogo.map((item, indice) => ({
   multiploVenda: item[6],
   pesoUnitario: item[7],
   refFornecedor: `${item[2].slice(0, 3)}-${item[0]}`,
-  precoOferta: indice % 6 === 0 ? calcularPreco(item[4], 20) : undefined,
+  precoOferta: indice % 6 === 0 ? Math.round((item[4] / 0.8) * 100) / 100 : undefined,
   grupoPai: pais[item[3]],
   grupoFilho: item[3],
   imagem: `https://img.usecurling.com/p/640/640?q=${encodeURIComponent(item[8])}&color=${indice % 3 === 0 ? 'orange' : indice % 3 === 1 ? 'blue' : 'gray'}`,
@@ -546,13 +546,15 @@ const itemDoc = (
   ajuste = 0,
 ): ItemDocumento => {
   const produto = produtos.find((item) => item.codigo === codigo)!
-  const precoTabela = calcularPreco(produto.custo, tabelaMargens[tabela])
+  const fator = 1 - tabelaMargens[tabela] / 100
+  const precoTabela = Math.round((produto.custo / fator) * 100) / 100
   const precoNegociado = Math.round(precoTabela * (1 + ajuste / 100) * 100) / 100
   return {
     codigo,
     descricao: produto.descricao,
     grupoFilho: produto.grupoFilho,
     quantidade,
+    tabela: String(tabela),
     precoTabela,
     precoNegociado,
     descontoItem: ajuste < 0 ? Math.abs(ajuste) : 0,
@@ -568,7 +570,7 @@ const montarDoc = (
   dias: number,
   clienteId: string,
   vendedorId: string,
-  tabelaPreco: 1 | 2 | 3,
+  tabelaPreco: string,
   itens: ItemDocumento[],
   extra: Partial<Documento> = {},
 ): Documento => {
@@ -597,19 +599,19 @@ const montarDoc = (
 
 export const criarBancoDemo = (): SolarDatabase => {
   const documentos = [
-    montarDoc('doc-orc-1', 'ORC-0001', 'orcamento', 'rascunho', 2, 'C001', 'v001', 2, [
+    montarDoc('doc-orc-1', 'ORC-0001', 'orcamento', 'rascunho', 2, 'C001', 'v001', '2', [
       itemDoc('10001', 10, 2),
       itemDoc('21001', 20, 2),
     ]),
-    montarDoc('doc-orc-2', 'ORC-0002', 'orcamento', 'enviado', 9, 'C003', 'v003', 1, [
+    montarDoc('doc-orc-2', 'ORC-0002', 'orcamento', 'enviado', 9, 'C003', 'v003', '1', [
       itemDoc('10004', 4, 1, -2),
       itemDoc('30004', 6, 1),
     ]),
-    montarDoc('doc-ped-1', 'PED-0001', 'pedido', 'aprovado', 12, 'C002', 'v002', 1, [
+    montarDoc('doc-ped-1', 'PED-0001', 'pedido', 'aprovado', 12, 'C002', 'v002', '1', [
       itemDoc('20001', 3, 1),
       itemDoc('21002', 8, 1),
     ]),
-    montarDoc('doc-ped-2', 'PED-0002', 'pedido', 'faturado', 25, 'C002', 'v002', 3, [
+    montarDoc('doc-ped-2', 'PED-0002', 'pedido', 'faturado', 25, 'C002', 'v002', '3', [
       itemDoc('20001', 3, 3),
       itemDoc('21002', 8, 3),
     ]),
@@ -621,7 +623,7 @@ export const criarBancoDemo = (): SolarDatabase => {
       7,
       'C004',
       'v004',
-      2,
+      '2',
       [{ ...itemDoc('31003', 5, 2), precoNegociado: 0, total: 0 }],
       {
         justificativa: 'Apoio à abertura da nova filial do cliente.',
@@ -636,7 +638,7 @@ export const criarBancoDemo = (): SolarDatabase => {
       6,
       'C003',
       'v003',
-      1,
+      '1',
       [itemDoc('10004', 4, 1, -2), itemDoc('30004', 6, 1)],
       { pedidoOrigem: 'doc-orc-2' },
     ),
@@ -736,9 +738,9 @@ export const criarBancoDemo = (): SolarDatabase => {
     ],
     gruposFilhos,
     tabelas: [
-      { id: 1, nome: 'Tabela 1', margem: 35 },
-      { id: 2, nome: 'Tabela 2', margem: 25 },
-      { id: 3, nome: 'Tabela 3', margem: 15 },
+      { id: '1', nome: 'Tabela 1 — Atacado', margem: 35, ativo: true, ordem: 1, legado: '1' },
+      { id: '2', nome: 'Tabela 2 — Varejo', margem: 25, ativo: true, ordem: 2, legado: '2' },
+      { id: '3', nome: 'Tabela 3 — Oferta', margem: 15, ativo: true, ordem: 3, legado: '3' },
     ],
     condicoes: [
       {
@@ -814,7 +816,13 @@ export const criarBancoDemo = (): SolarDatabase => {
 
   banco.documentos = banco.documentos.map((documento) => ({
     ...documento,
-    comissaoSnapshot: calcularComissao(banco, documento),
+    comissaoSnapshot: comissaoDoDocumento(
+      documento,
+      banco.produtos,
+      banco.vendedores,
+      banco.politicas,
+      banco.tabelas,
+    ),
   }))
   return banco
 }

@@ -76,10 +76,12 @@ export interface PoliticaComissao {
   nome: string
   tipo: TipoPolitica
   percentualFixo?: number
-  /** Comissão por tabela de preço: chave = id da tabela (para políticas "sobre_tabela"). */
+  /** LEGADO: percentuais das tabelas 1/2/3, lidos quando percTabelas não cobre a tabela. */
   percTabela1?: number
   percTabela2?: number
   percTabela3?: number
+  /** Comissão por tabela dinâmica: chave = id da tabela (registro em tabelasPreco). */
+  percTabelas?: Record<string, number>
   ativo: boolean
   vigenciaInicio: string
 }

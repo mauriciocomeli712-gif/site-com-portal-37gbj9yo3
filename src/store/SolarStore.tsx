@@ -8,7 +8,7 @@ import {
   mapearNotificacao,
   type SolarData,
 } from '@/lib/pb-data'
-import { calcularComissao, calcularPreco } from '@/lib/comissao'
+import { comissaoDoDocumento } from '@/lib/comissao'
 import { somenteDigitos } from '@/lib/format'
 import type {
   Aviso,
@@ -72,14 +72,10 @@ const BANCO_VAZIO: SolarData = {
   avisos: [],
   configuracoes: CONFIG_PADRAO,
   sequencias: { orcamento: 0, pedido: 0, bonificacao: 0 },
-  tabelas: [
-    { id: 1, nome: 'Tabela 1 — Atacado', margem: 35 },
-    { id: 2, nome: 'Tabela 2 — Varejo', margem: 25 },
-    { id: 3, nome: 'Tabela 3 — Oferta', margem: 15 },
-  ],
+  tabelas: [],
 }
 
-/** Preços por tabela calculados a partir do custo + margem de cada tabela. */
+/** Preços por tabela calculados a partir do custo + margem (grupo → global) de cada tabela. */
 export const produtosSegurosParaVendedor = (dados: {
   produtos: SolarData['produtos']
   tabelas: SolarData['tabelas']
@@ -90,14 +86,9 @@ export const produtosSegurosParaVendedor = (dados: {
       const { custo, precoOferta, ...resto } = produto
       void custo
       void precoOferta
-      return {
-        ...resto,
-        precos: {
-          1: calcularPreco(produto.custo, dados.tabelas.find((t) => t.id === 1)?.margem ?? 35),
-          2: calcularPreco(produto.custo, dados.tabelas.find((t) => t.id === 2)?.margem ?? 25),
-          3: calcularPreco(produto.custo, dados.tabelas.find((t) => t.id === 3)?.margem ?? 15),
-        },
-      }
+      const precos: Record<string, number> = {}
+      for (const tabela of dados.tabelas) precos[tabela.id] = calcularPreco(produto, tabela)
+      return { ...resto, precos }
     })
 
 /** Alias do gerador de catálogo do vendedor (nome usado nas páginas). */
@@ -136,6 +127,9 @@ interface SolarContextValue {
   criarDocumento: (
     documento: Omit<Documento, 'id' | 'numero' | 'dataCriacao' | 'comissaoSnapshot'>,
   ) => Promise<Documento>
+  /** CRUD de tabelas de preço (coleção tabelasPreco): grava ou cria pelo id; '' cria novo. */
+  salvarTabelaPreco: (tabela: Partial<TabelaPreco> & { nome: string }) => Promise<void>
+  excluirTabelaPreco: (tabelaId: string) => Promise<void>
   converterEmPedido: (documentoId: string) => Promise<Documento>
   alterarStatusDocumento: (documentoId: string, status: StatusDocumento) => Promise<void>
   notificarDocumento: (
@@ -332,7 +326,13 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         numero: numeroDocumento(campos.tipo, sequencia),
         dataCriacao: new Date().toISOString(),
       }
-      const comissao = calcularComissao(dados, documento)
+      const comissao = comissaoDoDocumento(
+        documento,
+        dados.produtos,
+        dados.vendedores,
+        dados.politicas,
+        dados.tabelas,
+      )
       if (comissao.bloqueio) throw new Error(comissao.bloqueio)
       documento.comissaoSnapshot = comissao
 
@@ -575,6 +575,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         percTabela1: politica.percTabela1 ?? null,
         percTabela2: politica.percTabela2 ?? null,
         percTabela3: politica.percTabela3 ?? null,
+        percTabelas: JSON.stringify(politica.percTabelas ?? {}),
         ativo: politica.ativo ?? true,
         vigenciaInicio: politica.vigenciaInicio ?? '',
       }
@@ -659,22 +660,33 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     [recarregar],
   )
 
-  /** margens persistem como JSON no campo texto margensTabelas de configuracoesSite */
-  const salvarTabela = useCallback(
-    async (tabela: TabelaPreco) => {
-      if (!dados?.configId) throw new Error('Configurações ainda não carregadas.')
-      const config = await pb.collection('configuracoesSite').getOne(dados.configId)
-      // PocketBase devolve campos json já parseados (objeto); só texto cru precisa de parse
-      const bruto = config.margensTabelas
-      const atuais = (
-        typeof bruto === 'string' ? JSON.parse(bruto || 'null') : (bruto ?? {})
-      ) as Record<string, number>
-      await pb.collection('configuracoesSite').update(dados.configId, {
-        margensTabelas: JSON.stringify({ ...atuais, [tabela.id]: tabela.margem }),
-      })
+  /** CRUD de tabelas de preço: grava na coleção tabelasPreco (id '' cria novo registro). */
+  const salvarTabelaPreco = useCallback(
+    async (tabela: Partial<TabelaPreco> & { nome: string }) => {
+      const carga = {
+        nome: tabela.nome,
+        margem: tabela.margem ?? 0,
+        faixas: JSON.stringify(tabela.faixas ?? []),
+        margensGrupo: JSON.stringify(tabela.margensGrupo ?? {}),
+        ativo: tabela.ativo ?? true,
+        ordem: tabela.ordem ?? 99,
+        legado: tabela.legado ?? '',
+      }
+      if (tabela.id && dados?.tabelas.some((t) => t.id === tabela.id))
+        await pb.collection('tabelasPreco').update(tabela.id, carga)
+      else await pb.collection('tabelasPreco').create(carga)
       recarregar()
     },
     [dados, recarregar],
+  )
+
+  /** Exclui a tabela de verdade no PocketBase (padrão do projeto para exclusões). */
+  const excluirTabelaPreco = useCallback(
+    async (tabelaId: string) => {
+      await pb.collection('tabelasPreco').delete(tabelaId)
+      recarregar()
+    },
+    [recarregar],
   )
 
   /** mutador persistente: aplica o rascunho nas coleções tocadas, como as páginas admin esperam */
@@ -770,10 +782,16 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (trocou(dados.tabelas, rascunho.tabelas))
-        // tabelas são sintetizadas: persiste só a margem que mudou (JSON em configuracoesSite)
-        for (const tabela of rascunho.tabelas)
-          if (dados.tabelas.find((t) => t.id === tabela.id)?.margem !== tabela.margem)
-            tarefas.push(salvarTabela(tabela))
+        // tabelas agora são registros na coleção tabelasPreco: sincroniza de verdade
+        tarefas.push(
+          sincronizar<TabelaPreco>(
+            'tabelasPreco',
+            'id',
+            dados.tabelas,
+            rascunho.tabelas,
+            salvarTabelaPreco,
+          ),
+        )
       if (JSON.stringify(dados.configuracoes) !== JSON.stringify(rascunho.configuracoes))
         tarefas.push(salvarConfiguracoes(rascunho.configuracoes))
       await Promise.all(tarefas)
@@ -789,7 +807,6 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       salvarGrupo,
       salvarCondicao,
       salvarConfiguracoes,
-      salvarTabela,
       carregar,
     ],
   )
@@ -824,7 +841,8 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       salvarLogo,
       salvarImagemGrupo,
       alterarStatusLead,
-      salvarTabela,
+      salvarTabelaPreco,
+      excluirTabelaPreco,
     }
   }, [
     dados,
@@ -853,7 +871,8 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     salvarLogo,
     salvarImagemGrupo,
     alterarStatusLead,
-    salvarTabela,
+    salvarTabelaPreco,
+    excluirTabelaPreco,
   ])
 
   return <SolarContext.Provider value={valor}>{children}</SolarContext.Provider>
