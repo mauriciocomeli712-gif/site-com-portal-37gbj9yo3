@@ -7,7 +7,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { moeda, normaliza } from '@/lib/format'
 import { orcamentoEditavel } from '@/lib/edicao'
 import { tetoDescontoDoItem } from '@/lib/tabelaItem'
@@ -291,7 +291,6 @@ export default function DocumentFormPage({
           <section className="surface p-5">
             <h2 className="font-bold text-brand">1. Cliente e condições</h2>
             <div className="mt-4 grid gap-4 md:grid-cols-3">
->>>>>>>
               <label className="text-sm font-semibold">
                 Cliente da carteira
                 <select

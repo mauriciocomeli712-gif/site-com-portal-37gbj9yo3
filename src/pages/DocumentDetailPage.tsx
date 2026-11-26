@@ -7,6 +7,7 @@ import {
   FileDown,
   Mail,
   MessageCircle,
+  Pencil,
   Printer,
   RefreshCw,
   ShoppingCart,
@@ -14,6 +15,7 @@ import {
 import { SolarLogo } from '@/components/SolarLogo'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { comissaoDoDocumento } from '@/lib/comissao'
+import { orcamentoEditavel } from '@/lib/edicao'
 import { listarTabelasDoDocumento, tabelaDoItem } from '@/lib/tabelaItem'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
@@ -101,6 +103,15 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           Voltar aos documentos
         </Link>
         <div className="flex flex-wrap gap-2">
+          {!admin && orcamentoEditavel(documento, banco.documentos) && (
+            <Link
+              to={`/vendedor/orcamentos/${documento.id}/editar`}
+              className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
+            >
+              <Pencil className="h-4 w-4" />
+              Editar
+            </Link>
+          )}
           {!admin && documento.tipo === 'orcamento' && documento.status !== 'cancelado' && (
             <button
               onClick={converter}

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, FileSearch, Search } from 'lucide-react'
+import { ChevronRight, FileSearch, Pencil, Search } from 'lucide-react'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { dataBR, moeda, normaliza } from '@/lib/format'
+import { orcamentoEditavel } from '@/lib/edicao'
 import { useDadosVendedor } from '@/store/SolarStore'
 import type { StatusDocumento, TipoDocumento } from '@/types'
 
@@ -157,12 +158,23 @@ export default function SellerDocumentsPage() {
                       <StatusBadge status={doc.status} />
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <Link
-                        to={`/vendedor/documentos/${doc.id}`}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-accent"
-                      >
-                        Detalhes <ChevronRight className="h-3 w-3" />
-                      </Link>
+                      <div className="flex items-center justify-end gap-3">
+                        {orcamentoEditavel(doc, dados.documentos) && (
+                          <Link
+                            to={`/vendedor/orcamentos/${doc.id}/editar`}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-brand"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Editar
+                          </Link>
+                        )}
+                        <Link
+                          to={`/vendedor/documentos/${doc.id}`}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-accent"
+                        >
+                          Detalhes <ChevronRight className="h-3 w-3" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 )

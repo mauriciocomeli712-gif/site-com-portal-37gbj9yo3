@@ -47,6 +47,10 @@ export default function App() {
               <Route path="vendedor/precos" element={<PriceLookupPage />} />
               <Route path="vendedor/orcamentos/novo" element={<DocumentFormPage />} />
               <Route
+                path="vendedor/orcamentos/:documentoId/editar"
+                element={<DocumentFormPage />}
+              />
+              <Route
                 path="vendedor/bonificacoes/nova"
                 element={<DocumentFormPage tipo="bonificacao" />}
               />
