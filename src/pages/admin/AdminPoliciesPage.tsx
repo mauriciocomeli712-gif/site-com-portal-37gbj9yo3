@@ -37,7 +37,10 @@ const AdminPoliciesPage = () => {
   }
 
   return (
-    <AdminPage title="Políticas de comissão" subtitle="Percentual de comissão por tabela de preço">
+    <AdminPage
+      titulo="Políticas de comissão"
+      subtitulo="Percentual de comissão por tabela de preço"
+    >
       {aviso && (
         <p className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
           {aviso}

@@ -157,6 +157,18 @@ export default function DocumentFormPage({
       return setErro(
         `O valor bonificado ${moeda(valorBonificado)} ultrapassa o limite de ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`,
       )
+    if (!bonificacao) {
+      const acimaDoTeto = itens.filter((item) => item.descontoItem > tetoDoItem(item))
+      if (acimaDoTeto.length)
+        return setErro(
+          acimaDoTeto
+            .map((item) => {
+              const teto = tetoDoItem(item)
+              return `${item.codigo} (${item.descricao}): desconto de ${item.descontoItem.toFixed(2)}% acima do teto de ${teto.toFixed(2)}% da faixa da tabela.`
+            })
+            .join(' ') + ' Ajuste o preço negociado ou escolha uma faixa com teto maior.',
+        )
+    }
     setSalvando(true)
     try {
       const documento = await dados.criarDocumento({
@@ -164,7 +176,7 @@ export default function DocumentFormPage({
         status: 'rascunho',
         clienteId,
         vendedorId: dados.vendedor!.id,
-        tabelaPreco: tabela,
+        tabelaPreco: tabelaPadraoId,
         condicaoPagamentoId: condicaoId,
         itens,
         subtotal,
@@ -235,7 +247,7 @@ export default function DocumentFormPage({
                 Tabela padrão dos itens
                 <select
                   value={tabela}
-                  onChange={(e) => trocarTabela(Number(e.target.value) as 1 | 2 | 3)}
+                  onChange={(e) => trocarTabela(e.target.value)}
                   className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
                 >
                   {dados.tabelas.map((item) => (
@@ -290,7 +302,7 @@ export default function DocumentFormPage({
                         <span className="block truncate text-sm">{produto.descricao}</span>
                       </span>
                       <span className="font-bold tabular text-brand">
-                        {moeda(produto.precos[tabela])}
+                        {moeda(produto.precos[tabelaPadraoId] ?? 0)}
                       </span>
                       <PackagePlus className="h-4 w-4 text-accent" />
                     </button>
@@ -337,9 +349,7 @@ export default function DocumentFormPage({
                           <select
                             aria-label={`Tabela de preço do item ${item.codigo}`}
                             value={item.tabela ?? tabela}
-                            onChange={(e) =>
-                              trocarTabelaItem(item.codigo, Number(e.target.value) as 1 | 2 | 3)
-                            }
+                            onChange={(e) => trocarTabelaItem(item.codigo, e.target.value)}
                             className="h-10 w-28 rounded-lg border bg-white px-2"
                           >
                             {dados.tabelas.map((opcao) => (

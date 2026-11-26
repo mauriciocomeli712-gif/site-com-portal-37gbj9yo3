@@ -230,8 +230,8 @@ const AdminPriceTablesPage = () => {
 
   return (
     <AdminPage
-      title="Tabelas de preço"
-      subtitle="Tabelas ilimitadas com margem e faixas de desconto"
+      titulo="Tabelas de preço"
+      subtitulo="Tabelas ilimitadas com margem e faixas de desconto"
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <section>
