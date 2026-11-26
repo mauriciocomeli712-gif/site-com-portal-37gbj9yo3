@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import pb from '@/lib/pocketbase/client'
@@ -38,6 +38,8 @@ interface Relatorio {
 export default function AdminProductsPage() {
   const { banco, recarregar } = useSolar()
   const [busca, setBusca] = useState('')
+  const [resultadoBusca, setResultadoBusca] = useState<Produto[] | null>(null)
+  const [buscando, setBuscando] = useState(false)
   const [modal, setModal] = useState(false)
   const [produto, setProduto] = useState<Produto>(vazio)
   const [relatorio, setRelatorio] = useState<Relatorio | null>(null)
@@ -49,10 +51,54 @@ export default function AdminProductsPage() {
   const filhosDoPai = banco.gruposFilhos
     .filter((item) => item.grupoPai === produto.grupoPai)
     .sort((a, b) => a.ordemExibicao - b.ordemExibicao || a.nome.localeCompare(b.nome))
-  const produtos = banco.produtos.filter((item) =>
-    normaliza(`${item.codigo} ${item.descricao} ${item.marca}`).includes(normaliza(busca)),
+  // fallback local (instantâneo) enquanto o banco não responde
+  const produtosLocais = banco.produtos.filter((item) =>
+    normaliza(
+      `${item.codigo} ${item.descricao} ${item.marca} ${item.refFornecedor ?? ''}`,
+    ).includes(normaliza(busca)),
   )
-  const totalProdutos = banco.produtos.length
+  // a busca consulta TODAS as páginas do banco (mesma via da exportação CSV),
+  // garantindo que o resultado da busca bata com o CSV mesmo se a cópia em
+  // memória da store estiver desatualizada; filtro ~ do PocketBase é
+  // case-insensitive e trata codigo como texto ("2135" acha por código).
+  const termoNormalizado = normaliza(busca.trim())
+  useEffect(() => {
+    if (!termoNormalizado) {
+      setResultadoBusca(null)
+      setBuscando(false)
+      return
+    }
+    const termo = busca.trim().replace(/"/g, '\\"')
+    const filtro =
+      `(codigo ~ "${termo}" || descricao ~ "${termo}" || ` +
+      `marca ~ "${termo}" || refFornecedor ~ "${termo}")`
+    setBuscando(true)
+    // guarda o termo desta rodada: resposta de um termo antigo não sobrescreve
+    // a do atual (a cópia local já cobre o intervalo entre digitar e chegar)
+    let vigente = true
+    const temporizador = window.setTimeout(() => {
+      listarTudo('produtos', mapearProduto, filtro, '-created')
+        .then((encontrados) => {
+          if (vigente) setResultadoBusca(encontrados)
+        })
+        .catch(() => {
+          if (vigente) setResultadoBusca(null)
+        })
+        .finally(() => {
+          if (vigente) setBuscando(false)
+        })
+    }, 250)
+    return () => {
+      vigente = false
+      window.clearTimeout(temporizador)
+    }
+    // filtro deriva de busca, termoNormalizado de busca — sem risco de desatualização
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [termoNormalizado, busca])
+  const produtos = resultadoBusca ?? produtosLocais
+  const totalProdutos = resultadoBusca
+    ? Math.max(banco.produtos.length, resultadoBusca.length)
+    : banco.produtos.length
   const abrirNovo = () => {
     setProduto({
       ...vazio,
@@ -450,6 +496,7 @@ export default function AdminProductsPage() {
         </div>
         <p className="px-4 pb-3 text-xs text-slate-500">
           {produtos.length} de {totalProdutos} produtos {busca ? 'encontrados' : 'cadastrados'}
+          {buscando ? ' · buscando no banco…' : ''}
         </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1050px] text-left text-sm">
