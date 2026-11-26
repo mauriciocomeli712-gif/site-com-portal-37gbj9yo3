@@ -121,9 +121,14 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           </a>
           <button
             onClick={() =>
-              baixarPdfDocumento(documento, cliente, banco.configuracoes, condicao, vendedor).catch(
-                (e) => setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
-              )
+              baixarPdfDocumento(
+                documento,
+                cliente,
+                banco.configuracoes,
+                condicao,
+                vendedor,
+                banco.tabelas,
+              ).catch((e) => setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'))
             }
             className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
           >

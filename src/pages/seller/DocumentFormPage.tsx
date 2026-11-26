@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { moeda, normaliza } from '@/lib/format'
+import { tetoDescontoDoItem } from '@/lib/tabelaItem'
 import { useDadosVendedor } from '@/store/SolarStore'
 import type { ItemDocumento, TipoDocumento } from '@/types'
 
@@ -20,7 +21,8 @@ export default function DocumentFormPage({
   const dados = useDadosVendedor()
   const navigate = useNavigate()
   const [clienteId, setClienteId] = useState('')
-  const [tabela, setTabela] = useState<1 | 2 | 3>(2)
+  // id do registro da tabela padrão (itens NOVOS nascem nela; itens existentes mantêm a da linha)
+  const [tabela, setTabela] = useState('')
   const [condicaoId, setCondicaoId] = useState(dados.condicoes[0]?.id ?? '')
   const [busca, setBusca] = useState('')
   const [itens, setItens] = useState<ItemDocumento[]>([])
@@ -44,10 +46,12 @@ export default function DocumentFormPage({
       .slice(0, 8)
   }, [busca, dados.produtos, itens])
 
+  const tabelaPadraoId = tabela || dados.tabelas[0]?.id || ''
+
   const adicionar = (codigo: string) => {
     const produto = dados.produtos.find((item) => item.codigo === codigo)
     if (!produto) return
-    const precoTabela = produto.precos[tabela]
+    const precoTabela = produto.precos[tabelaPadraoId] ?? 0
     const precoNegociado = bonificacao ? 0 : precoTabela
     setItens((atual) => [
       ...atual,
@@ -56,7 +60,7 @@ export default function DocumentFormPage({
         descricao: produto.descricao,
         grupoFilho: produto.grupoFilho,
         quantidade: produto.multiploVenda,
-        tabela,
+        tabela: tabelaPadraoId,
         precoTabela,
         precoNegociado,
         descontoItem: bonificacao ? 100 : 0,
@@ -96,16 +100,24 @@ export default function DocumentFormPage({
 
   // seletor geral: define apenas a tabela padrão para itens NOVOS;
   // os itens já presentes mantêm a tabela escolhida em cada linha
-  const trocarTabela = (nova: 1 | 2 | 3) => setTabela(nova)
+  const trocarTabela = (nova: string) => setTabela(nova)
+
+  // teto de negociação do item: faixa da TABELA DA LINHA avaliada no total da linha
+  const tetoDoItem = (item: ItemDocumento): number =>
+    tetoDescontoDoItem(
+      dados.tabelas.find((t) => t.id === (item.tabela || tabelaPadraoId)),
+      item.precoTabela * item.quantidade,
+    )
 
   // seletor da linha: cada item pode usar sua própria tabela
-  const trocarTabelaItem = (codigo: string, nova: 1 | 2 | 3) =>
+  const trocarTabelaItem = (codigo: string, nova: string) =>
     setItens((atuais) =>
       atuais.map((item) => {
         if (item.codigo !== codigo) return item
         const produto = dados.produtos.find((valor) => valor.codigo === codigo)
         if (!produto) return item
-        const precoTabela = produto.precos[nova]
+        const precoTabela = produto.precos[nova] ?? 0
+        // ao trocar a tabela, a negociação zera: a faixa da nova tabela pode ter outro teto
         const precoNegociado = bonificacao ? 0 : precoTabela
         return {
           ...item,

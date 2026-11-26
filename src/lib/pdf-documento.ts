@@ -1,5 +1,12 @@
 import { jsPDF } from 'jspdf'
-import type { Cliente, CondicaoPagamento, Configuracoes, Documento, Vendedor } from '@/types'
+import type {
+  Cliente,
+  CondicaoPagamento,
+  Configuracoes,
+  Documento,
+  TabelaPreco,
+  Vendedor,
+} from '@/types'
 import { moeda, dataBR } from '@/lib/format'
 import { listarTabelasDoDocumento, tabelaDoItem } from '@/lib/tabelaItem'
 
@@ -154,12 +161,19 @@ const cabecalhoTabela = (doc: jsPDF, y: number, larguraUtil: number) => {
 
 const limiteY = (doc: jsPDF) => doc.internal.pageSize.getHeight() - ALTURA_RODAPE
 
+const nomeTabelaDe = (tabelas: TabelaPreco[], id: string): string => {
+  const tabela = tabelas.find((t) => t.id === id) ?? tabelas.find((t) => t.legado === id)
+  if (tabela) return tabela.nome
+  return id === '1' ? 'Tabela 1' : id === '2' ? 'Tabela 2' : id === '3' ? 'Tabela 3' : id
+}
+
 export const gerarPdfDocumento = async (
   documento: Documento,
   cliente: Cliente | undefined,
   config: Configuracoes,
   condicao?: CondicaoPagamento,
   vendedor?: Vendedor,
+  tabelas: TabelaPreco[] = [],
 ) => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const largura = doc.internal.pageSize.getWidth()
@@ -255,9 +269,12 @@ export const gerarPdfDocumento = async (
   doc.text(`Emissão: ${dataBR(documento.dataCriacao)}`, MARGEM + 4, yMeta + 5.8)
   // o documento guarda só o ID do vendedor: o nome vem do registro resolvido pelo chamador
   doc.text(`Vendedor: ${vendedor?.nome || '—'}`, MARGEM + 62, yMeta + 5.8)
-  const tabelas = listarTabelasDoDocumento(documento)
+  const tabelasUsadas = listarTabelasDoDocumento(documento)
+  const nomesTabelas = tabelasUsadas.map((id) => nomeTabelaDe(tabelas, id))
   doc.text(
-    tabelas.length > 1 ? 'Tabela de preço: por item' : `Tabela de preço: ${tabelas[0]}`,
+    nomesTabelas.length > 1
+      ? 'Tabela de preço: por item'
+      : `Tabela de preço: ${nomesTabelas[0] ?? '—'}`,
     MARGEM + 102,
     yMeta + 5.8,
   )
@@ -290,10 +307,11 @@ export const gerarPdfDocumento = async (
     doc.setTextColor(...TEXTO)
     doc.text(item.codigo, MARGEM + 2, y + 5)
     doc.text(doc.splitTextToSize(item.descricao, larguraDesc - 9)[0] ?? '', MARGEM + 20, y + 5)
-    // marcador discreto da tabela deste item (T1, T2 ou T3), alinhado à direita da descrição
+    // nome da tabela usada neste item, alinhado à direita da descrição
     doc.setFontSize(6.5)
     doc.setTextColor(...CINZA)
-    doc.text(`T${tabelaDoItem(item, documento.tabelaPreco)}`, MARGEM + 20 + larguraDesc, y + 5, {
+    const nomeTabelaItem = nomeTabelaDe(tabelas, tabelaDoItem(item, documento.tabelaPreco))
+    doc.text(nomeTabelaItem, MARGEM + 20 + larguraDesc, y + 5, {
       align: 'right',
     })
     doc.setFontSize(8)
@@ -401,7 +419,8 @@ export const baixarPdfDocumento = async (
   config: Configuracoes,
   condicao?: CondicaoPagamento,
   vendedor?: Vendedor,
+  tabelas: TabelaPreco[] = [],
 ) => {
-  const doc = await gerarPdfDocumento(documento, cliente, config, condicao, vendedor)
+  const doc = await gerarPdfDocumento(documento, cliente, config, condicao, vendedor, tabelas)
   doc.save(`${documento.numero}.pdf`)
 }
