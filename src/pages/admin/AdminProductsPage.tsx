@@ -4,6 +4,7 @@ import { AdminPage } from '@/components/AdminPage'
 import pb from '@/lib/pocketbase/client'
 import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import { downloadTexto, escapaCsv, normaliza, paraNumeroCsv, parsearLinhaCsv } from '@/lib/format'
+import { checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
 import { useSolar } from '@/store/SolarStore'
 import type { Produto, Unidade } from '@/types'
 
@@ -45,6 +46,7 @@ export default function AdminProductsPage() {
   const [relatorio, setRelatorio] = useState<Relatorio | null>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
   const exportandoRef = useRef(false)
+  const importandoRef = useRef(false)
   const pais = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai))).sort((a, b) =>
     a.localeCompare(b),
   )
@@ -123,6 +125,10 @@ export default function AdminProductsPage() {
     )
     if (!paiValido || !filhoValido)
       return alert('Grupo Pai ou Grupo Filho inválido. Selecione apenas grupos já cadastrados.')
+    // anti-duplicidade: consulta direto no banco (a cópia da store é paginada e
+    // pode estar incompleta) se já existe OUTRO produto com o mesmo código
+    const duplicado = await checarProdutoDuplicado(produto.codigo)
+    if (duplicado) return alert(`Já existe um produto com o código ${produto.codigo}.`)
     try {
       const existente = banco.produtos.find((item) => item.codigo === produto.codigo)
       const carga = {
@@ -214,6 +220,7 @@ export default function AdminProductsPage() {
     }
   }
   const importar = async (arquivo: File) => {
+    if (importandoRef.current) return
     if (!arquivo.name.toLowerCase().endsWith('.csv')) {
       setRelatorio({
         lidas: 0,
@@ -253,7 +260,6 @@ export default function AdminProductsPage() {
       const valores = parsearLinhaCsv(linha)
       const obj = Object.fromEntries(campos.map((campo, i) => [campo, (valores[i] ?? '').trim()]))
       if (preview.length < 5) preview.push(obj)
-      const existente = banco.produtos.find((p) => p.codigo === obj.codigo)
       const faltantes = [
         'codigo',
         'descricao',
@@ -285,7 +291,7 @@ export default function AdminProductsPage() {
         return
       }
       validos.push({
-        id: existente?.id ?? '',
+        id: '',
         codigo: obj.codigo,
         descricao: obj.descricao,
         observacao: obj.observacao,
@@ -298,11 +304,9 @@ export default function AdminProductsPage() {
         precoOferta: oferta,
         grupoPai: obj.grupoPai,
         grupoFilho: obj.grupoFilho,
-        imagem:
-          existente?.imagem ??
-          `https://img.usecurling.com/p/640/640?q=construction%20material&color=gray`,
-        ativo: existente?.ativo ?? true,
-        criadoEm: existente?.criadoEm ?? new Date().toISOString(),
+        imagem: `https://img.usecurling.com/p/640/640?q=construction%20material&color=gray`,
+        ativo: true,
+        criadoEm: new Date().toISOString(),
       })
     })
     // grava direto no PocketBase, em lotes paralelos, e conta o que de fato gravou:
@@ -329,13 +333,29 @@ export default function AdminProductsPage() {
     let atualizados = 0
     const falhasEscrita: Relatorio['erros'] = []
     const tamanhoLote = 8
+    // cache de código → id: evita um lookup por linha; cada lookup não encontrado
+    // só é consultado uma vez mesmo que o código apareça em várias linhas
+    const cacheIdPorCodigo = new Map<string, string | null>()
+    const idNoBanco = async (codigo: string): Promise<string | null> => {
+      if (cacheIdPorCodigo.has(codigo)) return cacheIdPorCodigo.get(codigo) ?? null
+      try {
+        const encontrados = await pb.collection('produtos').getList(1, 1, {
+          filter: `codigo = "${codigo.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`,
+          sort: 'id',
+        })
+        cacheIdPorCodigo.set(codigo, encontrados.items[0]?.id ?? null)
+        return encontrados.items[0]?.id ?? null
+      } catch {
+        return null
+      }
+    }
     for (let inicio = 0; inicio < validos.length; inicio += tamanhoLote) {
       const lote = validos.slice(inicio, inicio + tamanhoLote)
       const resultados = await Promise.allSettled(
         lote.map(async (item) => {
-          const existente = banco.produtos.find((p) => p.codigo === item.codigo)
-          if (existente) {
-            await pb.collection('produtos').update(existente.id, cargaDe(item))
+          const idBanco = await idNoBanco(item.codigo)
+          if (idBanco) {
+            await pb.collection('produtos').update(idBanco, cargaDe(item))
             return 'atualizado' as const
           }
           await pb.collection('produtos').create(cargaDe(item))
@@ -366,6 +386,14 @@ export default function AdminProductsPage() {
     })
     if (arquivoRef.current) arquivoRef.current.value = ''
   }
+  const importarCsv = async (arquivo: File) => {
+    importandoRef.current = true
+    try {
+      await importar(arquivo)
+    } finally {
+      importandoRef.current = false
+    }
+  }
   return (
     <AdminPage
       titulo="Produtos"
@@ -387,7 +415,7 @@ export default function AdminProductsPage() {
               type="file"
               accept=".csv,.xls,.xlsx"
               className="sr-only"
-              onChange={(e) => e.target.files?.[0] && importar(e.target.files[0])}
+              onChange={(e) => e.target.files?.[0] && void importarCsv(e.target.files[0])}
             />
           </label>
           <button

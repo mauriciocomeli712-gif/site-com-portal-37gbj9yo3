@@ -3,6 +3,7 @@ import { Download, Eye, Pencil, Plus, Search, Trash2, Upload } from 'lucide-reac
 import { AdminPage } from '@/components/AdminPage'
 import { FormularioCliente } from '@/components/FormularioCliente'
 import { dataBR, downloadTexto, escapaCsv, normaliza } from '@/lib/format'
+import { checarClienteDuplicado } from '@/lib/duplicidade'
 import { mensagemErro, useSolar } from '@/store/SolarStore'
 import type { Cliente } from '@/types'
 
@@ -58,6 +59,18 @@ export default function AdminClientsPage() {
     setErroForm('')
     if (!cliente.fantasia.trim()) return setErroForm('Informe o nome fantasia do cliente.')
     if (!cliente.vendedorPrincipal) return setErroForm('Selecione o vendedor principal do cliente.')
+    // anti-duplicidade: consulta direto no banco por CNPJ/CPF (só dígitos),
+    // bloqueando quando OUTRO cliente já usa o mesmo documento
+    const documentoCliente = cliente.cnpjCpf.trim()
+    if (documentoCliente) {
+      setErroForm('Verificando duplicidade do CNPJ/CPF…')
+      const docDuplicado = await checarClienteDuplicado(documentoCliente, cliente.id)
+      if (docDuplicado) {
+        setErroForm(`Já existe um cliente com o CNPJ/CPF ${documentoCliente}.`)
+        return
+      }
+    }
+    setErroForm('')
     const codigo = cliente.codigo || proximoCodigo()
     try {
       await atualizarBanco((r) => {

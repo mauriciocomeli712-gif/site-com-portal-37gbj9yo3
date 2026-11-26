@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Building2, Pencil, Plus, Search } from 'lucide-react'
 import { FormularioCliente } from '@/components/FormularioCliente'
 import { normaliza } from '@/lib/format'
+import { checarClienteDuplicado } from '@/lib/duplicidade'
 import { mensagemErro, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { Cliente } from '@/types'
 
@@ -57,6 +58,15 @@ export default function SellerClientsPage() {
     if (!edicao.fantasia.trim()) return setErro('Informe o nome fantasia do cliente.')
     if (!edicao.cnpjCpf.trim()) return setErro('Informe o CNPJ/CPF do cliente.')
     if (!edicao.vendedorPrincipal) return setErro('Selecione o vendedor principal do cliente.')
+    // anti-duplicidade: consulta direto no banco por CNPJ/CPF (só dígitos),
+    // bloqueando quando OUTRO cliente já usa o mesmo documento
+    setErro('Verificando duplicidade do CNPJ/CPF…')
+    const docDuplicado = await checarClienteDuplicado(edicao.cnpjCpf, edicao.id)
+    if (docDuplicado) {
+      setErro(`Já existe um cliente com o CNPJ/CPF ${edicao.cnpjCpf.trim()}.`)
+      return
+    }
+    setErro('')
     try {
       await atualizarBanco((rascunho) => {
         const indice = rascunho.clientes.findIndex((c) => c.codigo === edicao.codigo)
