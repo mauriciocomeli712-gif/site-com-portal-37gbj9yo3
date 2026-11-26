@@ -13,21 +13,27 @@ interface SolarLogoProps {
  * que espremem logos de proporção diferente). Com claro=true, a imagem enviada
  * recebe um cartão branco arredondado (mesmo tratamento do PDF): logos escuras
  * continuam legíveis sobre fundo azul/escuro. O fallback SVG é inalterado.
+ *
+ * A imagem é limitada pela CAIXA DE CONTEÚDO do contêiner (max-h/max-w), nunca
+ * por h-full + overflow-hidden: com padding no cartão, h-full resolve contra a
+ * altura TOTAL do chip e a imagem transborda o conteúdo, sendo decapitada pelo
+ * overflow (topo do telhado/laterais cortados — bug da v0.0.42). Sem clip,
+ * object-contain + max-h/max-w mantêm a logo sempre inteira e proporcional.
  */
 export function SolarLogo({ className = 'h-14 w-auto', src, claro = false }: SolarLogoProps) {
   if (src) {
     return (
       <span
         className={cn(
-          'inline-flex max-w-full items-center overflow-hidden',
-          claro && 'rounded-lg bg-white px-2 py-1.5 shadow-sm',
+          'inline-flex max-w-full items-center justify-center',
+          claro && 'rounded-lg bg-white p-2 shadow-sm',
           className,
         )}
       >
         <img
           src={src}
           alt="Solar Atacado da Construção"
-          className="h-full w-auto max-w-full object-contain"
+          className="h-auto w-auto min-w-0 max-h-full max-w-full object-contain"
         />
       </span>
     )
