@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   BadgePercent,
@@ -7,8 +7,9 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { moeda, normaliza } from '@/lib/format'
+import { orcamentoEditavel } from '@/lib/edicao'
 import { tetoDescontoDoItem } from '@/lib/tabelaItem'
 import { useDadosVendedor } from '@/store/SolarStore'
 import type { ItemDocumento, TipoDocumento } from '@/types'
@@ -20,10 +21,18 @@ export default function DocumentFormPage({
 }) {
   const dados = useDadosVendedor()
   const navigate = useNavigate()
+  const { documentoId } = useParams()
+  // modo edição: rota /vendedor/orcamentos/:documentoId/editar — só orçamento aberto
+  const emEdicao = documentoId
+    ? dados.documentos.find((item) => item.id === documentoId)
+    : undefined
+  const editavel = !!emEdicao && orcamentoEditavel(emEdicao, dados.documentos)
+  const editando = !!documentoId
+  // prefill dos dados do orçamento quando a base termina de carregar em modo edição
+  const preenchido = editando && !!emEdicao
   const [clienteId, setClienteId] = useState('')
-  // id do registro da tabela padrão (itens NOVOS nascem nela; itens existentes mantêm a da linha)
   const [tabela, setTabela] = useState('')
-  const [condicaoId, setCondicaoId] = useState(dados.condicoes[0]?.id ?? '')
+  const [condicaoId, setCondicaoId] = useState('')
   const [busca, setBusca] = useState('')
   const [itens, setItens] = useState<ItemDocumento[]>([])
   const [descontoGeral, setDescontoGeral] = useState(0)
@@ -34,6 +43,18 @@ export default function DocumentFormPage({
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const bonificacao = tipo === 'bonificacao'
+  useEffect(() => {
+    if (!preenchido) return
+    setClienteId(emEdicao!.clienteId)
+    setTabela(emEdicao!.tabelaPrecoId ?? emEdicao!.tabelaPreco)
+    setCondicaoId(emEdicao!.condicaoPagamentoId || dados.condicoes[0]?.id || '')
+    setItens(emEdicao!.itens.map((item) => ({ ...item })))
+    setDescontoGeral(emEdicao!.descontoGeral)
+    setAcrescimoGeral(emEdicao!.acrescimoGeral)
+    setObservacoes(emEdicao!.observacoes)
+    setJustificativa(emEdicao!.justificativa ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preenchido])
   const sugestoes = useMemo(() => {
     const termo = normaliza(busca)
     if (termo.length < 2) return []
@@ -144,6 +165,10 @@ export default function DocumentFormPage({
   const salvar = async () => {
     setErro('')
     setMensagem('')
+    if (editando && (!emEdicao || !editavel))
+      return setErro(
+        'Este documento não pode mais ser editado (não é orçamento aberto ou já virou pedido).',
+      )
     if (!clienteId) return setErro('Selecione um cliente da sua carteira.')
     if (!itens.length) return setErro('Adicione ao menos um produto ao documento.')
     if (!condicaoId) return setErro('Selecione a condição de pagamento.')
@@ -171,11 +196,11 @@ export default function DocumentFormPage({
     }
     setSalvando(true)
     try {
-      const documento = await dados.criarDocumento({
-        tipo,
-        status: 'rascunho',
+      // campos compartilhados entre criação e edição (mesmas validações: piso,
+      // teto por faixa da tabela da linha, múltiplo de venda)
+      const campos = {
         clienteId,
-        vendedorId: dados.vendedor!.id,
+        vendedorId: emEdicao?.vendedorId ?? dados.vendedor!.id,
         tabelaPreco: tabelaPadraoId,
         condicaoPagamentoId: condicaoId,
         itens,
@@ -185,6 +210,22 @@ export default function DocumentFormPage({
         total: bonificacao ? 0 : total,
         observacoes,
         justificativa: justificativa || undefined,
+      }
+      if (editando) {
+        // grava no MESMO registro: número, data de emissão e histórico preservados
+        await dados.editarDocumento(documentoId!, {
+          ...campos,
+          status: emEdicao!.status,
+        })
+        navigate(`/vendedor/documentos/${documentoId}`, {
+          state: { sucesso: `${emEdicao!.numero} atualizado com sucesso.` },
+        })
+        return
+      }
+      const documento = await dados.criarDocumento({
+        ...campos,
+        tipo,
+        status: 'rascunho',
         origemBonificacao: bonificacao ? 'Bonificação comercial' : undefined,
       })
       navigate(`/vendedor/documentos/${documento.id}`, {
@@ -198,20 +239,42 @@ export default function DocumentFormPage({
     }
   }
 
+  if (editando && emEdicao && !editavel)
+    return (
+      <div className="surface mx-auto max-w-xl p-10 text-center">
+        <h1 className="text-xl font-bold text-brand">Edição indisponível</h1>
+        <p className="mt-2 text-sm text-slate-500">
+          Somente orçamentos abertos (ainda não convertidos em pedido) podem ser editados.
+        </p>
+        <Link
+          to={`/vendedor/documentos/${documentoId}`}
+          className="btn-accent mt-5 inline-flex rounded-lg px-4 py-2"
+        >
+          Voltar ao documento
+        </Link>
+      </div>
+    )
+
   return (
     <div className="mx-auto max-w-[1400px]">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-accent">
-            Emissão comercial
+            {editando ? 'Edição de orçamento' : 'Emissão comercial'}
           </p>
           <h1 className="mt-1 text-2xl font-bold text-brand sm:text-3xl">
-            {bonificacao ? 'Nova bonificação' : 'Novo orçamento'}
+            {editando
+              ? `Editar orçamento ${emEdicao!.numero}`
+              : bonificacao
+                ? 'Nova bonificação'
+                : 'Novo orçamento'}
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            {bonificacao
-              ? `Limite por documento: ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`
-              : 'Monte o documento com preços, negociação e condição de pagamento.'}
+            {editando
+              ? 'Altere itens, tabelas, descontos e condições — o número e a data de emissão são preservados.'
+              : bonificacao
+                ? `Limite por documento: ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`
+                : 'Monte o documento com preços, negociação e condição de pagamento.'}
           </p>
         </div>
       </div>
@@ -228,6 +291,7 @@ export default function DocumentFormPage({
           <section className="surface p-5">
             <h2 className="font-bold text-brand">1. Cliente e condições</h2>
             <div className="mt-4 grid gap-4 md:grid-cols-3">
+>>>>>>>
               <label className="text-sm font-semibold">
                 Cliente da carteira
                 <select

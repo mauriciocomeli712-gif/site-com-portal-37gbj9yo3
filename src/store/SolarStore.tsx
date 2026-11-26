@@ -127,6 +127,14 @@ interface SolarContextValue {
   criarDocumento: (
     documento: Omit<Documento, 'id' | 'numero' | 'dataCriacao' | 'comissaoSnapshot'>,
   ) => Promise<Documento>
+  /** Edita um orçamento ainda aberto (não convertido em pedido) no MESMO registro. */
+  editarDocumento: (
+    documentoId: string,
+    campos: Omit<
+      Documento,
+      'id' | 'numero' | 'dataCriacao' | 'tipo' | 'comissaoSnapshot' | 'origemBonificacao'
+    >,
+  ) => Promise<Documento>
   /** CRUD de tabelas de preço (coleção tabelasPreco): grava ou cria pelo id; '' cria novo. */
   salvarTabelaPreco: (tabela: Partial<TabelaPreco> & { nome: string }) => Promise<void>
   excluirTabelaPreco: (tabelaId: string) => Promise<void>
@@ -391,6 +399,63 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       await registrarNotificacao({ ...documento, id: registro.id }, 'criacao')
       recarregar()
       return { ...documento, id: registro.id }
+    },
+    [dados, recarregar, registrarNotificacao],
+  )
+
+  /** Edita um orçamento aberto: grava no MESMO registro, preservando número e data de emissão. */
+  const editarDocumento = useCallback(
+    async (
+      documentoId: string,
+      campos: Omit<
+        Documento,
+        'id' | 'numero' | 'dataCriacao' | 'tipo' | 'comissaoSnapshot' | 'origemBonificacao'
+      >,
+    ) => {
+      if (!dados) throw new Error('Base ainda carregando, tente de novo.')
+      const atual = dados.documentos.find((item) => item.id === documentoId)
+      if (!atual) throw new Error('Documento não localizado.')
+      if (atual.tipo !== 'orcamento') throw new Error('Somente orçamentos podem ser editados.')
+      if (atual.status === 'cancelado') throw new Error('Orçamento cancelado não pode ser editado.')
+      if (dados.documentos.some((item) => item.pedidoOrigem === documentoId))
+        throw new Error('Este orçamento já foi convertido em pedido e não pode mais ser editado.')
+
+      const documento: Documento = { ...atual, ...campos, tipo: 'orcamento' }
+      const comissao = comissaoDoDocumento(
+        documento,
+        dados.produtos,
+        dados.vendedores,
+        dados.politicas,
+        dados.tabelas,
+        dados.gruposFilhos,
+      )
+      if (comissao.bloqueio) throw new Error(comissao.bloqueio)
+      documento.comissaoSnapshot = comissao
+
+      // tabelaPrecoId segue a tabela padrão informada (id do registro; legado 1|2|3
+      // quando os itens usam as tabelas antigas); itens guardam a tabela da linha.
+      const tabelaPadrao =
+        dados.tabelas.find((t) => t.id === documento.tabelaPreco) ??
+        dados.tabelas.find((t) => t.legado === documento.tabelaPreco)
+      await pb.collection('documentos').update(documentoId, {
+        status: documento.status,
+        clienteId: documento.clienteId,
+        vendedorId: documento.vendedorId,
+        tabelaPreco: documento.tabelaPreco,
+        tabelaPrecoId: tabelaPadrao?.id ?? documento.tabelaPrecoId ?? '',
+        condicaoPagamentoId: documento.condicaoPagamentoId,
+        itens: JSON.stringify(documento.itens),
+        subtotal: documento.subtotal,
+        descontoGeral: documento.descontoGeral,
+        acrescimoGeral: documento.acrescimoGeral,
+        total: documento.total,
+        observacoes: documento.observacoes,
+        justificativa: documento.justificativa ?? '',
+        comissaoSnapshot: JSON.stringify(documento.comissaoSnapshot),
+      })
+      await registrarNotificacao(documento, 'manual')
+      recarregar()
+      return documento
     },
     [dados, recarregar, registrarNotificacao],
   )
@@ -833,6 +898,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
       logout,
       criarLead,
       criarDocumento,
+      editarDocumento,
       converterEmPedido,
       alterarStatusDocumento,
       notificarDocumento,
@@ -863,6 +929,7 @@ export function SolarProvider({ children }: { children: React.ReactNode }) {
     logout,
     criarLead,
     criarDocumento,
+    editarDocumento,
     converterEmPedido,
     alterarStatusDocumento,
     notificarDocumento,
@@ -925,6 +992,7 @@ export const useDadosVendedor = () => {
     sessao,
     produtosVendedor,
     criarDocumento,
+    editarDocumento,
     converterEmPedido,
     alterarStatusDocumento,
     notificarDocumento,
@@ -944,6 +1012,7 @@ export const useDadosVendedor = () => {
       limiteBonificacao: banco.configuracoes.limiteBonificacao,
     },
     criarDocumento,
+    editarDocumento,
     converterEmPedido,
     alterarStatusDocumento,
     notificarDocumento,
