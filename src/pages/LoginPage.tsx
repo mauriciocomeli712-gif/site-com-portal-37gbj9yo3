@@ -64,7 +64,7 @@ export default function LoginPage() {
       <main className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-md">
           <Link to="/" className="mb-8 block lg:hidden">
-            <SolarLogo className="h-20 w-52" src={banco.configuracoes.logo} />
+            <SolarLogo className="h-20" src={banco.configuracoes.logo} />
           </Link>
           <div>
             <p className="text-sm font-bold uppercase tracking-[.15em] text-accent">

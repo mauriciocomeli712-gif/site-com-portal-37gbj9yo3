@@ -199,7 +199,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
       <article className="print-document surface overflow-hidden bg-white">
         <header className="grid gap-5 border-b p-7 sm:grid-cols-[1fr_auto] sm:items-start">
           <div>
-            <SolarLogo className="h-20 w-56" src={banco.configuracoes.logo} />
+            <SolarLogo className="h-20" src={banco.configuracoes.logo} />
             <p className="mt-3 text-xs leading-5 text-slate-500">
               {banco.configuracoes.razaoSocial}
               <br />

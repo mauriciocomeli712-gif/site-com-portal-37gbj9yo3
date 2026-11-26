@@ -50,7 +50,7 @@ export function PublicLayout() {
         <div className="border-b border-slate-200">
           <div className="mx-auto flex max-w-[1480px] items-center gap-3 px-4 py-3 lg:gap-7 lg:px-8">
             <Link to="/" aria-label="Página inicial" className="shrink-0">
-              <SolarLogo className="h-12 w-[132px] sm:h-16 sm:w-[190px]" src={configuracoes.logo} />
+              <SolarLogo className="h-12 sm:h-16" src={configuracoes.logo} />
             </Link>
             <form onSubmit={pesquisar} className="relative hidden min-w-0 flex-1 md:block">
               <label htmlFor="busca-cabecalho" className="sr-only">
@@ -132,7 +132,7 @@ export function PublicLayout() {
             />
             <div className="fixed bottom-0 left-0 top-0 z-50 w-full max-w-sm overflow-y-auto bg-white shadow-2xl sm:top-auto sm:bottom-auto sm:left-[max(1rem,calc((100vw-1480px)/2+2rem))] sm:w-[680px] sm:max-w-none sm:rounded-b-lg">
               <div className="flex items-center justify-between border-b p-4 sm:hidden">
-                <SolarLogo className="h-12 w-36" src={configuracoes.logo} />
+                <SolarLogo className="h-12" src={configuracoes.logo} />
                 <button onClick={() => setMenuAberto(false)} aria-label="Fechar">
                   <X className="h-6 w-6" />
                 </button>
@@ -233,7 +233,7 @@ export function PublicLayout() {
         <footer className="no-print brand-primary mt-16 text-slate-200">
           <div className="mx-auto grid max-w-[1480px] gap-10 px-4 py-12 md:grid-cols-[1.3fr_1fr_1fr] lg:px-8">
             <div>
-              <SolarLogo className="h-20 w-52" src={configuracoes.logo} claro />
+              <SolarLogo className="h-20" src={configuracoes.logo} claro />
               <p className="mt-4 max-w-md text-sm leading-6 text-slate-300">
                 {configuracoes.textoRodape}
               </p>

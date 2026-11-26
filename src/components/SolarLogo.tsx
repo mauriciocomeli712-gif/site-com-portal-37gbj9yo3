@@ -1,13 +1,35 @@
+import { cn } from '@/lib/utils'
+
 interface SolarLogoProps {
   className?: string
   src?: string
   claro?: boolean
 }
 
+/**
+ * Logo do portal. Com logo enviada (src), a imagem entra num contêiner de
+ * ALTURA controlada e largura automática — a proporção real do arquivo é
+ * preservada (o chamador passa só a altura, ex. "h-12"; nunca larguras fixas,
+ * que espremem logos de proporção diferente). Com claro=true, a imagem enviada
+ * recebe um cartão branco arredondado (mesmo tratamento do PDF): logos escuras
+ * continuam legíveis sobre fundo azul/escuro. O fallback SVG é inalterado.
+ */
 export function SolarLogo({ className = 'h-14 w-auto', src, claro = false }: SolarLogoProps) {
   if (src) {
     return (
-      <img src={src} alt="Solar Atacado da Construção" className={`${className} object-contain`} />
+      <span
+        className={cn(
+          'inline-flex max-w-full items-center overflow-hidden',
+          claro && 'rounded-lg bg-white px-2 py-1.5 shadow-sm',
+          className,
+        )}
+      >
+        <img
+          src={src}
+          alt="Solar Atacado da Construção"
+          className="h-full w-auto max-w-full object-contain"
+        />
+      </span>
     )
   }
 

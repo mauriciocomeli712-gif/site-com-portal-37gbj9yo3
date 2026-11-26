@@ -85,7 +85,7 @@ export function AppShell() {
         <div
           className={`flex h-20 items-center border-b border-white/10 ${recolhido ? 'justify-center px-2' : 'px-5'}`}
         >
-          <SolarLogo className={recolhido ? 'h-11 w-12' : 'h-14 w-44'} claro />
+          <SolarLogo className={recolhido ? 'h-11' : 'h-14'} src={banco.configuracoes.logo} claro />
         </div>
         <nav
           className="scrollbar-thin flex-1 space-y-1 overflow-y-auto p-3"
