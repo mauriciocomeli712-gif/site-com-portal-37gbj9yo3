@@ -44,3 +44,20 @@ export const faixaDoItem = (
 /** Teto de desconto (%) do item pela faixa da sua tabela; sem faixas = sem teto (Infinity). */
 export const tetoDescontoDoItem = (tabela: TabelaPreco | undefined, totalLinha: number): number =>
   faixaDoItem(tabela, totalLinha)?.descontoMaximo ?? Infinity
+
+/**
+ * Número de exibição da tabela (1, 2, 3…): extraído do nome do registro
+ * ("Tabela 3 — mínimo…"); sem número no nome, usa a posição na lista ordenada.
+ * Documento legado (id "1"/"2"/"3") sem registro correspondente devolve o próprio id.
+ */
+export const numeroDaTabela = (tabelas: TabelaPreco[], id: string): string => {
+  const tabela = tabelas.find((t) => t.id === id) ?? tabelas.find((t) => t.legado === id)
+  if (!tabela) return id
+  const doNome = /tabela\s*n?[º°o]?\s*(\d+)/i.exec(tabela.nome)
+  if (doNome) return doNome[1]
+  const ordenadas = [...tabelas].sort(
+    (a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR'),
+  )
+  const indice = ordenadas.findIndex((t) => t.id === tabela.id)
+  return indice >= 0 ? String(indice + 1) : id
+}

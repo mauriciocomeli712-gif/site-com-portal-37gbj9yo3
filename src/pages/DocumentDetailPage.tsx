@@ -16,7 +16,7 @@ import { SolarLogo } from '@/components/SolarLogo'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { comissaoDoDocumento } from '@/lib/comissao'
 import { orcamentoEditavel } from '@/lib/edicao'
-import { listarTabelasDoDocumento, tabelaDoItem } from '@/lib/tabelaItem'
+import { listarTabelasDoDocumento, numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
@@ -185,9 +185,14 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           </button>
           <button
             onClick={() =>
-              baixarPdfDocumento(documento, cliente, banco.configuracoes, condicao, vendedor).catch(
-                (e) => setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'),
-              )
+              baixarPdfDocumento(
+                documento,
+                cliente,
+                banco.configuracoes,
+                condicao,
+                vendedor,
+                banco.tabelas,
+              ).catch((e) => setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.'))
             }
             className="ml-auto flex items-center gap-1 text-xs font-bold text-brand"
           >
@@ -282,7 +287,9 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
                     <br />
                     <span>{item.descricao}</span>
                   </td>
-                  <td className="py-4 tabular">T{tabelaDoItem(item, documento.tabelaPreco)}</td>
+                  <td className="py-4 tabular">
+                    T{numeroDaTabela(banco.tabelas, tabelaDoItem(item, documento.tabelaPreco))}
+                  </td>
                   <td className="py-4 text-right tabular">{item.quantidade}</td>
                   <td className="py-4 text-right tabular">{moeda(item.precoTabela)}</td>
                   <td className="py-4 text-right tabular">{moeda(item.precoNegociado)}</td>
