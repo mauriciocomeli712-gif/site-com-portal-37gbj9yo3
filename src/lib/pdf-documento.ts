@@ -8,7 +8,7 @@ import type {
   Vendedor,
 } from '@/types'
 import { moeda, dataBR } from '@/lib/format'
-import { listarTabelasDoDocumento, numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
+import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
 
 const AZUL = [15, 42, 71] as const
 const LARANJA = [234, 88, 12] as const
@@ -161,23 +161,6 @@ const cabecalhoTabela = (doc: jsPDF, y: number, larguraUtil: number) => {
 
 const limiteY = (doc: jsPDF) => doc.internal.pageSize.getHeight() - ALTURA_RODAPE
 
-const nomeTabelaDe = (tabelas: TabelaPreco[], id: string): string => {
-  const tabela = tabelas.find((t) => t.id === id) ?? tabelas.find((t) => t.legado === id)
-  if (tabela) return tabela.nome
-  return id === '1' ? 'Tabela 1' : id === '2' ? 'Tabela 2' : id === '3' ? 'Tabela 3' : id
-}
-
-/**
- * Resumo da(s) tabela(s) de preço para o bloco de metadados do PDF: uma tabela só
- * mostra o nome dela; itens com tabelas mistas listam todos os nomes usados.
- */
-const resumoTabelasDoDocumento = (documento: Documento, tabelas: TabelaPreco[]): string => {
-  const ids = listarTabelasDoDocumento(documento)
-  const nomes = ids.map((id) => nomeTabelaDe(tabelas, id))
-  if (nomes.length <= 1) return nomes[0] ?? '—'
-  return `por item (${nomes.join(', ')})`
-}
-
 export const gerarPdfDocumento = async (
   documento: Documento,
   cliente: Cliente | undefined,
@@ -272,29 +255,18 @@ export const gerarPdfDocumento = async (
   y += alturaCaixa + 5
   const yMeta = y
   const alturaMeta = 9
-  const larguraTabela = MARGEM + larguraUtil - 34 - (MARGEM + 102)
-  const resumoTabelas = doc.splitTextToSize(
-    `Tabela de preço: ${resumoTabelasDoDocumento(documento, tabelas)}`,
-    larguraTabela,
-  ) as string[]
-  const alturaMetaDinamica = Math.max(alturaMeta, 3 + resumoTabelas.length * 3.2 + 2)
   doc.setFillColor(...CLARO)
-  doc.roundedRect(MARGEM, yMeta, larguraUtil, alturaMetaDinamica, 1.5, 1.5, 'F')
+  doc.roundedRect(MARGEM, yMeta, larguraUtil, alturaMeta, 1.5, 1.5, 'F')
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...AZUL)
   doc.text(`Emissão: ${dataBR(documento.dataCriacao)}`, MARGEM + 4, yMeta + 5.8)
   // o documento guarda só o ID do vendedor: o nome vem do registro resolvido pelo chamador
   doc.text(`Vendedor: ${vendedor?.nome || '—'}`, MARGEM + 62, yMeta + 5.8)
-  doc.setFontSize(6.8)
-  // mesma linha de base da faixa (5.8); linhas seguintes avançam 3.2 mm cada
-  resumoTabelas.forEach((linha, indice) =>
-    doc.text(linha, MARGEM + 102, yMeta + 5.8 + indice * 3.2),
-  )
   doc.text(`Status: ${documento.status}`, MARGEM + larguraUtil - 4, yMeta + 5.8, { align: 'right' })
 
   // ---------- tabela de itens ----------
-  y = yMeta + alturaMetaDinamica + 8
+  y = yMeta + alturaMeta + 8
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
   doc.setTextColor(...AZUL)

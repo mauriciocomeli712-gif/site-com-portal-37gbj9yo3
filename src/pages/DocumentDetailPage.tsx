@@ -16,7 +16,7 @@ import { SolarLogo } from '@/components/SolarLogo'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { comissaoDoDocumento } from '@/lib/comissao'
 import { orcamentoEditavel } from '@/lib/edicao'
-import { listarTabelasDoDocumento, numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
+import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
@@ -52,7 +52,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
     (item) => item.id === documento.vendedorId || item.usuario === documento.vendedorId,
   )
   const condicao = banco.condicoes.find((item) => item.id === documento.condicaoPagamentoId)
-  const tabelasDoDocumento = listarTabelasDoDocumento(documento)
+
   const comissao = comissaoDoDocumento(
     documento,
     banco.produtos,
@@ -257,14 +257,8 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Condição comercial
             </p>
-            <p className="mt-1 font-bold text-brand">
-              {tabelasDoDocumento.length > 1 ? 'Por item' : `Tabela ${tabelasDoDocumento[0]}`}
-            </p>
-            <p className="mt-1 text-xs leading-5 text-slate-500">
-              {condicao?.nome}
-              <br />
-              {condicao?.observacoes}
-            </p>
+            <p className="mt-1 font-bold text-brand">{condicao?.nome ?? '—'}</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">{condicao?.observacoes}</p>
           </div>
         </section>
         <div className="overflow-x-auto p-7">
