@@ -11,16 +11,23 @@ import {
 import pb from '@/lib/pocketbase/client'
 import { carregarTudo, type SolarData } from '@/lib/pb-data'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { moeda } from '@/lib/format'
 import type {
   Aviso,
+  Cliente,
+  CondicaoPagamento,
   Documento,
   ItemDocumento,
   Lead,
   Notificacao,
+  PoliticaComissao,
+  ProdutoVendedor,
   Sessao,
   SolarDatabase,
   StatusDocumento,
+  TabelaPreco,
   TipoDocumento,
+  Vendedor,
 } from '@/types'
 
 /**
@@ -198,6 +205,37 @@ interface ContextoSolar {
   /** Publica um aviso para o gestor/vendedor (indicador de não lidos). */
   salvarAviso: (dados: Omit<Aviso, 'id' | 'data' | 'lida'> & { lida?: boolean }) => Promise<void>
   marcarAvisoLido: (id: string) => Promise<void>
+  /** Registra uma notificação manual sobre um documento (fila de e-mails do gestor). */
+  notificarDocumento: (id: string, tipoEvento?: Notificacao['tipoEvento']) => Promise<void>
+  /** Salva (create/update) uma política de comissão. */
+  salvarPolitica: (politica: PoliticaComissao) => Promise<void>
+  /** Salva (create/update) uma tabela de preço. */
+  salvarTabelaPreco: (tabela: TabelaPreco) => Promise<void>
+  /** Exclui uma tabela de preço pelo id do registro. */
+  excluirTabelaPreco: (id: string) => Promise<void>
+  /** Envia (ou remove, com null) a logo no campo file `logoArquivo` das configurações. */
+  salvarLogo: (arquivo: File | null) => Promise<void>
+  /** Envia (ou remove, com null) a imagem de um grupo no campo file `imagem`. */
+  salvarImagemGrupo: (grupoId: string, arquivo: File | null) => Promise<void>
+}
+
+/** Dados da carteira do vendedor logado, prontos para as telas do painel comercial. */
+export interface DadosVendedor {
+  vendedor: Vendedor | undefined
+  /** Produtos ativos com preço por tabela (sem custo/preço de oferta). */
+  produtos: ProdutoVendedor[]
+  clientes: Cliente[]
+  documentos: Documento[]
+  tabelas: TabelaPreco[]
+  condicoes: CondicaoPagamento[]
+  configuracaoComercial: {
+    pisoNegociacaoPercentual: number
+    limiteBonificacao: number
+  }
+  criarDocumento: ContextoSolar['criarDocumento']
+  editarDocumento: ContextoSolar['editarDocumento']
+  /** Converte um orçamento em pedido (mantendo vínculo de origem). */
+  converterEmPedido: (documentoId: string) => Promise<Documento>
 }
 
 const SolarContext = createContext<ContextoSolar | null>(null)
@@ -553,6 +591,90 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     [atualizarBanco],
   )
 
+  const salvarPolitica = useCallback<ContextoSolar['salvarPolitica']>(
+    async (politica) => {
+      await atualizarBanco((rascunho) => {
+        const indice = rascunho.politicas.findIndex((p) => p.id === politica.id)
+        if (indice >= 0) rascunho.politicas[indice] = politica
+        else rascunho.politicas.push(politica)
+      })
+    },
+    [atualizarBanco],
+  )
+
+  const salvarTabelaPreco = useCallback<ContextoSolar['salvarTabelaPreco']>(
+    async (tabela) => {
+      await atualizarBanco((rascunho) => {
+        const indice = rascunho.tabelas.findIndex((t) => t.id === tabela.id)
+        if (indice >= 0) rascunho.tabelas[indice] = tabela
+        else rascunho.tabelas.push(tabela)
+      })
+    },
+    [atualizarBanco],
+  )
+
+  const excluirTabelaPreco = useCallback<ContextoSolar['excluirTabelaPreco']>(
+    async (idTabela) => {
+      await atualizarBanco((rascunho) => {
+        rascunho.tabelas = rascunho.tabelas.filter((t) => t.id !== idTabela)
+      })
+    },
+    [atualizarBanco],
+  )
+
+  /** Upload nativo do PocketBase: FormData no campo file; null limpa o arquivo. */
+  const salvarLogo = useCallback<ContextoSolar['salvarLogo']>(
+    async (arquivo) => {
+      if (!configIdRef.current)
+        throw new Error('Configurações do site não encontradas no banco de dados.')
+      if (arquivo) {
+        const form = new FormData()
+        form.append('logoArquivo', arquivo)
+        await pb.collection('configuracoesSite').update(configIdRef.current, form)
+      } else {
+        await pb.collection('configuracoesSite').update(configIdRef.current, { logoArquivo: null })
+      }
+      await recarregar()
+    },
+    [recarregar],
+  )
+
+  const salvarImagemGrupo = useCallback<ContextoSolar['salvarImagemGrupo']>(
+    async (grupoId, arquivo) => {
+      if (arquivo) {
+        const form = new FormData()
+        form.append('imagem', arquivo)
+        await pb.collection('gruposFilhos').update(grupoId, form)
+      } else {
+        await pb.collection('gruposFilhos').update(grupoId, { imagem: null })
+      }
+      await recarregar()
+    },
+    [recarregar],
+  )
+
+  const notificarDocumento = useCallback<ContextoSolar['notificarDocumento']>(
+    async (id, tipoEvento = 'manual') => {
+      const doc = banco.documentos.find((d) => d.id === id)
+      if (!doc) return
+      const rascunho = structuredClone(banco)
+      await notificar(
+        rascunho,
+        doc,
+        tipoEvento,
+        `Notificação manual: ${doc.numero}`,
+        `O documento ${doc.numero} (${doc.tipo}, ${moeda(doc.total)}) foi sinalizado manualmente para o gestor.`,
+      )
+      try {
+        await sincronizar(rascunho)
+      } catch (e) {
+        throw new Error(getErrorMessage(e))
+      }
+      setBanco(rascunho)
+    },
+    [banco, notificar, sincronizar],
+  )
+
   const valor = useMemo<ContextoSolar>(
     () => ({
       banco,
@@ -570,6 +692,12 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       criarLead,
       salvarAviso,
       marcarAvisoLido,
+      notificarDocumento,
+      salvarPolitica,
+      salvarTabelaPreco,
+      excluirTabelaPreco,
+      salvarLogo,
+      salvarImagemGrupo,
     }),
     [
       banco,
@@ -587,10 +715,118 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       criarLead,
       salvarAviso,
       marcarAvisoLido,
+      notificarDocumento,
+      salvarPolitica,
+      salvarTabelaPreco,
+      excluirTabelaPreco,
+      salvarLogo,
+      salvarImagemGrupo,
     ],
   )
 
   return <SolarContext.Provider value={valor}>{children}</SolarContext.Provider>
+}
+
+/** Mensagem amigável para qualquer erro (PocketBase, rede ou Error comum). */
+export function mensagemErro(erro: unknown): string {
+  return getErrorMessage(erro)
+}
+
+/** Gera um link wa.me com mensagem já codificada (vazio quando não há número). */
+export function linkWhatsapp(telefone: string, mensagem: string): string {
+  const digitos = telefone.replace(/\D/g, '')
+  if (!digitos) return ''
+  return `https://wa.me/${digitos}?text=${encodeURIComponent(mensagem)}`
+}
+
+/** Dados da carteira do vendedor logado (produtos, clientes, documentos, tabelas, condições e ações). */
+export function useDadosVendedor(): DadosVendedor {
+  const { banco, sessao, atualizarBanco, criarDocumento, editarDocumento } = useSolar()
+
+  return useMemo<DadosVendedor>(() => {
+    const vendedor =
+      sessao?.perfil === 'vendedor'
+        ? banco.vendedores.find((item) => item.id === sessao.usuarioId)
+        : undefined
+    const clientes = vendedor
+      ? banco.clientes.filter((cliente) => cliente.vendedorPrincipal === vendedor.id)
+      : []
+    const documentos = vendedor
+      ? banco.documentos.filter((doc) => doc.vendedorId === vendedor.id)
+      : []
+    const produtos: ProdutoVendedor[] = vendedor
+      ? banco.produtos
+          .filter((produto) => produto.ativo)
+          .map((produto) => {
+            const { custo: _custo, precoOferta: _precoOferta, ...resto } = produto
+            const precos: Record<string, number> = {}
+            for (const tabela of banco.tabelas) {
+              if (!tabela.ativo) continue
+              const margem =
+                tabela.margensGrupo?.[produto.grupoFilho] ||
+                tabela.margensGrupo?.[produto.grupoPai] ||
+                tabela.margem
+              precos[tabela.id] = Math.round(produto.custo * (1 + margem / 100) * 100) / 100
+            }
+            return { ...resto, precos }
+          })
+      : []
+    const converterEmPedido = async (documentoId: string): Promise<Documento> => {
+      const origem = banco.documentos.find((d) => d.id === documentoId)
+      if (!origem) throw new Error('Documento não encontrado.')
+      if (origem.tipo !== 'orcamento') throw new Error('Somente orçamentos podem ser convertidos.')
+      if (origem.status === 'cancelado')
+        throw new Error('Orçamento cancelado não pode ser convertido.')
+      const pedido: Documento = {
+        ...structuredClone(origem),
+        id: '',
+        numero: '',
+        tipo: 'pedido',
+        status: 'rascunho',
+        dataCriacao: new Date().toISOString(),
+        origemBonificacao: undefined,
+        pedidoOrigem: origem.id,
+      }
+      let criado: Documento | null = null
+      await atualizarBanco((rascunho) => {
+        const numero = `PED-${String((rascunho.sequencias.pedido ?? 0) + 1).padStart(4, '0')}`
+        pedido.numero = numero
+        rascunho.documentos.unshift(pedido)
+        rascunho.sequencias.pedido = (rascunho.sequencias.pedido ?? 0) + 1
+        rascunho.documentos = rascunho.documentos.map((d) =>
+          d.id === origem.id ? { ...d, status: 'aprovado' as const } : d,
+        )
+        rascunho.notificacoes.unshift({
+          id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          documentoId: pedido.id,
+          documentoNumero: pedido.numero,
+          tipoEvento: 'criacao',
+          data: new Date().toISOString(),
+          destinatario: rascunho.configuracoes.emailGestor,
+          assunto: `Novo pedido ${numero} a partir do orçamento ${origem.numero}`,
+          corpo: `O orçamento ${origem.numero} foi convertido no pedido ${numero} e aguarda a análise do gestor.`,
+          status: 'e-mail pretendido',
+        })
+        criado = rascunho.documentos.find((d) => d === pedido) ?? pedido
+      })
+      return criado ?? pedido
+    }
+    return {
+      vendedor,
+      produtos,
+      clientes,
+      documentos,
+      tabelas: banco.tabelas.filter((tabela) => tabela.ativo),
+      condicoes: banco.condicoes.filter((condicao) => condicao.ativo),
+      configuracaoComercial: {
+        pisoNegociacaoPercentual: banco.configuracoes.pisoNegociacaoPercentual,
+        limiteBonificacao: banco.configuracoes.limiteBonificacao,
+      },
+      criarDocumento,
+      editarDocumento,
+      converterEmPedido,
+    }
+  }, [banco, sessao, atualizarBanco, criarDocumento, editarDocumento])
 }
 
 export const useSolar = (): ContextoSolar => {
