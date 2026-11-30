@@ -19,7 +19,8 @@ import type { RecordModel } from 'pocketbase'
 /**
  * Camada de dados PocketBase ↔ tipos do Portal Solar.
  * Chaves de negócio são texto livre (ex.: clienteId guarda o `codigo` do cliente),
- * seguindo exatamente as convenções do seed.
+ * seguindo exatamente as convenções do seed. Campos json podem chegar já
+ * parseados (objeto/array) OU como string crua — os helpers tratam os dois.
  */
 
 export interface SolarData {
@@ -245,6 +246,8 @@ export const mapearDocumento = (r: RecordModel): Documento => ({
   origemBonificacao: texto(r.origemBonificacao) || undefined,
   pedidoOrigem: texto(r.pedidoOrigem) || undefined,
   comissaoSnapshot: json<Documento['comissaoSnapshot']>(r.comissaoSnapshot, undefined) || undefined,
+  // resumo detalhado (item a item) do que o gestor alterou ao aprovar/devolver
+  mensagemGestor: texto(r.mensagemGestor) || undefined,
 })
 
 export const mapearLead = (r: RecordModel): Lead => ({

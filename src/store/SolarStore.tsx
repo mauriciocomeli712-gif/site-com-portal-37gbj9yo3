@@ -209,6 +209,10 @@ interface ContextoSolar {
     status: StatusDocumento,
     observacoes?: string,
   ) => Promise<void>
+  /** Aprova o pedido do vendedor, gravando o resumo item a item das mudanças do gestor. */
+  aprovarPedido: (id: string, mensagemGestor: string) => Promise<void>
+  /** Devolve o pedido ao vendedor com o resumo das mudanças (status devolvido). */
+  devolverPedido: (id: string, mensagemGestor: string) => Promise<void>
   excluirDocumento: (id: string) => Promise<void>
   /** Registra um lead do site público. */
   criarLead: (
@@ -562,6 +566,65 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     [atualizarBanco],
   )
 
+  /**
+   * Núcleo comum de aprovar/devolver: grava status + mensagemGestor no
+   * documento (via atualizarBanco, que já garante sessão PocketBase) e registra
+   * um aviso para o vendedor com o resumo detalhado do que mudou.
+   */
+  const resolverAprovacao = useCallback(
+    async (id: string, novoStatus: StatusDocumento, mensagemGestor: string) => {
+      const doc = banco.documentos.find((d) => d.id === id)
+      if (!doc) throw new Error('Documento não encontrado.')
+      const vendedor = banco.vendedores.find((v) => v.id === doc.vendedorId)
+      await atualizarBanco((rascunho) => {
+        const alvo = rascunho.documentos.find((d) => d.id === id)
+        if (!alvo) throw new Error('Documento não encontrado.')
+        alvo.status = novoStatus
+        alvo.mensagemGestor = mensagemGestor
+      })
+      // aviso para o vendedor (não deve falhar a decisão principal)
+      try {
+        const rascunho = structuredClone(banco)
+        rascunho.avisos = [
+          {
+            id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            data: new Date().toISOString(),
+            lida: false,
+            vendedorId: doc.vendedorId,
+            vendedorNome: vendedor?.nome ?? doc.vendedorId,
+            documentoId: doc.id,
+            documentoNumero: doc.numero,
+            assunto:
+              novoStatus === 'aprovado'
+                ? `Pedido ${doc.numero} aprovado pelo gestor`
+                : `Pedido ${doc.numero} devolvido pelo gestor`,
+            mensagem: mensagemGestor,
+          },
+          ...(rascunho.avisos ?? []),
+        ]
+        await sincronizar(rascunho)
+        setBanco(rascunho)
+      } catch {
+        // a decisão (status + mensagem) já foi gravada; o aviso extra não deve falhar
+      }
+    },
+    [atualizarBanco, banco, sincronizar],
+  )
+
+  const aprovarPedido = useCallback<ContextoSolar['aprovarPedido']>(
+    async (id, mensagemGestor) => {
+      await resolverAprovacao(id, 'aprovado', mensagemGestor)
+    },
+    [resolverAprovacao],
+  )
+
+  const devolverPedido = useCallback<ContextoSolar['devolverPedido']>(
+    async (id, mensagemGestor) => {
+      await resolverAprovacao(id, 'devolvido', mensagemGestor)
+    },
+    [resolverAprovacao],
+  )
+
   const criarLead = useCallback<ContextoSolar['criarLead']>(
     async (dados) => {
       const lead: Lead = {
@@ -717,6 +780,8 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       criarDocumento,
       editarDocumento,
       alterarStatusDocumento,
+      aprovarPedido,
+      devolverPedido,
       excluirDocumento,
       criarLead,
       salvarAviso,
@@ -740,6 +805,8 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       criarDocumento,
       editarDocumento,
       alterarStatusDocumento,
+      aprovarPedido,
+      devolverPedido,
       excluirDocumento,
       criarLead,
       salvarAviso,
@@ -811,10 +878,12 @@ export function useDadosVendedor(): DadosVendedor {
         id: '',
         numero: '',
         tipo: 'pedido',
-        status: 'rascunho',
+        // todo pedido do vendedor nasce na fila de aprovação do gestor
+        status: 'aguardando_aprovacao',
         dataCriacao: new Date().toISOString(),
         origemBonificacao: undefined,
         pedidoOrigem: origem.id,
+        mensagemGestor: undefined,
       }
       let criado: Documento | null = null
       await atualizarBanco((rascunho) => {
