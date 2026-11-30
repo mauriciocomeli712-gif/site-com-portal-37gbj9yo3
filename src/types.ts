@@ -1,8 +1,22 @@
 export type Perfil = 'admin' | 'vendedor'
 export type TipoDocumento = 'orcamento' | 'pedido' | 'bonificacao'
-export type StatusDocumento = 'rascunho' | 'enviado' | 'aprovado' | 'faturado' | 'cancelado'
+export type StatusDocumento =
+  | 'rascunho'
+  | 'enviado'
+  | 'aprovado'
+  | 'faturado'
+  | 'cancelado'
+  | 'aguardando_aprovacao'
+  | 'devolvido'
 export type TipoPolitica = 'fixa_venda' | 'sobre_tabela' | 'sobre_grupo_filho'
 export type Unidade = 'UN' | 'PC' | 'CX' | 'PCT' | 'MT' | 'KG' | 'M2'
+
+/** Status que deixam o pedido travado para o vendedor (na fila do gestor). */
+export const STATUS_TRAVADOS: StatusDocumento[] = ['aguardando_aprovacao', 'devolvido']
+
+/** Pedido do vendedor fica preso na aprovação do gestor; admin emite direto. */
+export const pedidoTravado = (documento: { tipo: string; status: StatusDocumento }): boolean =>
+  documento.tipo === 'pedido' && STATUS_TRAVADOS.includes(documento.status)
 
 export interface Produto {
   id: string

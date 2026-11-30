@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-27T16:49:59.566Z",
+  "generatedAt": "2026-11-30T13:00:57.196Z",
   "collections": [
     {
       "name": "users",
@@ -841,7 +841,15 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["rascunho", "enviado", "aprovado", "faturado", "cancelado"]
+          "selectValues": [
+            "rascunho",
+            "enviado",
+            "aprovado",
+            "faturado",
+            "cancelado",
+            "aguardando_aprovacao",
+            "devolvido"
+          ]
         },
         {
           "name": "dataCriacao",

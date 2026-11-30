@@ -6,6 +6,12 @@ const statusClasses: Record<StatusDocumento, string> = {
   aprovado: 'bg-green-100 text-green-700',
   faturado: 'bg-[#0F2A47] text-white',
   cancelado: 'bg-red-100 text-red-700',
+  aguardando_aprovacao: 'bg-amber-100 text-amber-800',
+  devolvido: 'bg-orange-100 text-orange-800',
+}
+
+const rotulosStatus: Partial<Record<StatusDocumento, string>> = {
+  aguardando_aprovacao: 'aguardando aprovação',
 }
 
 export function StatusBadge({ status }: { status: StatusDocumento }) {
@@ -13,7 +19,7 @@ export function StatusBadge({ status }: { status: StatusDocumento }) {
     <span
       className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${statusClasses[status]}`}
     >
-      {status}
+      {rotulosStatus[status] ?? status}
     </span>
   )
 }
