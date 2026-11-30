@@ -11,6 +11,7 @@ import {
 import pb from '@/lib/pocketbase/client'
 import { carregarTudo, type SolarData } from '@/lib/pb-data'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { moeda } from '@/lib/format'
 import type {
   Aviso,
@@ -353,6 +354,8 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const sincronizar = useCallback(async (rascunho: SolarDatabase) => {
+    // toda gravação exige sessão PocketBase (regras @request.auth.id != '')
+    await garantirAuthPb()
     for (const { colecao, campo } of COLECOES) {
       const atuais = ((rascunho as unknown as Record<string, Registro[]>)[campo] ??
         []) as Registro[]
@@ -643,6 +646,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   /** Upload nativo do PocketBase: FormData no campo file; null limpa o arquivo. */
   const salvarLogo = useCallback<ContextoSolar['salvarLogo']>(
     async (arquivo) => {
+      await garantirAuthPb()
       if (!configIdRef.current) {
         // registro de configurações ausente: cria o singleton com os valores
         // carregados (padrão) em vez de lançar erro
@@ -665,6 +669,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
 
   const salvarImagemGrupo = useCallback<ContextoSolar['salvarImagemGrupo']>(
     async (grupoId, arquivo) => {
+      await garantirAuthPb()
       if (arquivo) {
         const form = new FormData()
         form.append('imagem', arquivo)

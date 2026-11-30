@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Download, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import pb from '@/lib/pocketbase/client'
+import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import { downloadTexto, escapaCsv, normaliza, paraNumeroCsv, parsearLinhaCsv } from '@/lib/format'
 import { checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
@@ -313,6 +314,7 @@ export default function AdminProductsPage() {
     // grava direto no PocketBase, em lotes paralelos, e conta o que de fato gravou:
     // relatório só mostra criados/atualizados confirmados; falha vira linha de erro.
     // (antes passava por atualizarBanco/sincronizar, que engolia falhas e reportava tudo)
+    await garantirAuthPb()
     const cargaDe = (item: Produto) => ({
       codigo: item.codigo,
       descricao: item.descricao,
