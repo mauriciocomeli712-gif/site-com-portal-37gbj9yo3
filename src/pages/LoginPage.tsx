@@ -43,7 +43,8 @@ export default function LoginPage() {
           }}
         />
         <div className="relative">
-          <SolarLogo className="h-24 w-64" claro />
+          {/* mesma fonte das demais áreas escuras: logo enviada (ou fallback SVG) */}
+          <SolarLogo className="h-24 w-auto" src={banco.configuracoes.logo} claro />
         </div>
         <div className="relative max-w-xl">
           <span className="inline-flex rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold uppercase tracking-[.15em]">
