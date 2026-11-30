@@ -158,6 +158,8 @@ export interface ItemDocumento {
   precoNegociado: number
   descontoItem: number
   total: number
+  /** Prazo de entrega negociado do item, em dias (usado na aprovação pelo gestor). */
+  prazoDias?: number
 }
 
 export interface LinhaComissao {
@@ -204,6 +206,8 @@ export interface Documento {
   origemBonificacao?: string
   pedidoOrigem?: string
   comissaoSnapshot?: ComissaoDocumento
+  /** Mensagem detalhada (item a item) do que o gestor alterou ao aprovar/devolver. */
+  mensagemGestor?: string
 }
 
 export interface Lead {
