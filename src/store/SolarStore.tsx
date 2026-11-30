@@ -1,31 +1,600 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ClientResponseError } from 'pocketbase'
-import pb from '@/lib/pocketbase/client'
 import {
-  carregarTudo,
-  mapearAviso,
-  mapearLead,
-  mapearNotificacao,
-  type SolarData,
-} from '@/lib/pb-data'
-import { calcularPreco, comissaoDoDocumento } from '@/lib/comissao'
-import { somenteDigitos } from '@/lib/format'
-import { pedidoTravado } from '@/types'
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import pb from '@/lib/pocketbase/client'
+import { carregarTudo, type SolarData } from '@/lib/pb-data'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 import type {
   Aviso,
-  Cliente,
-  CondicaoPagamento,
-  Configuracoes,
   Documento,
-  GrupoFilho,
+  ItemDocumento,
   Lead,
   Notificacao,
-  PoliticaComissao,
-  Produto,
-  ProdutoVendedor,
   Sessao,
   SolarDatabase,
   StatusDocumento,
-  TabelaPreco,
-  Vendedor,
+  TipoDocumento,
 } from '@/types'
+
+/**
+ * Store central do Portal Solar: carrega a base do PocketBase, mantém a
+ * sessão (admin/vendedor com expiração de 8h) e sincroniza toda mutação do
+ * "rascunho" de volta para o banco (criação, atualização E exclusão de
+ * registros — o rascunho é a fonte da verdade entre carregamentos).
+ */
+
+const CHAVE_SESSAO = 'solar-sessao'
+const DURACAO_SESSAO = 8 * 60 * 60 * 1000
+const CREDENCIAIS_ADMIN = { usuario: 'admin', senha: 'Solar@2025' }
+
+/** Coleções sincronizadas pelo atualizarBanco, na ordem de escrita. */
+const COLECOES = [
+  { colecao: 'produtos', campo: 'produtos' },
+  { colecao: 'clientes', campo: 'clientes' },
+  { colecao: 'vendedores', campo: 'vendedores' },
+  { colecao: 'politicasComissao', campo: 'politicas' },
+  { colecao: 'gruposFilhos', campo: 'gruposFilhos' },
+  { colecao: 'condicoesPagamento', campo: 'condicoes' },
+  { colecao: 'tabelasPreco', campo: 'tabelas' },
+  { colecao: 'documentos', campo: 'documentos' },
+  { colecao: 'leads', campo: 'leads' },
+  { colecao: 'notificacoes', campo: 'notificacoes' },
+  { colecao: 'avisos', campo: 'avisos' },
+] as const
+
+type NomeColecao = (typeof COLECOES)[number]['colecao']
+type NomeCampo = (typeof COLECOES)[number]['campo']
+
+const jsonTexto = (valor: unknown): string | null =>
+  valor == null ? null : typeof valor === 'string' ? valor : JSON.stringify(valor)
+
+type Registro = Record<string, unknown>
+
+/** Converte um item do rascunho no payload da coleção PocketBase. */
+const payloadDe = (colecao: NomeColecao, item: Registro): Registro => {
+  const copia: Registro = { ...item }
+  if (colecao === 'documentos') {
+    copia.itens = jsonTexto(item.itens) ?? '[]'
+    copia.comissaoSnapshot = jsonTexto(item.comissaoSnapshot)
+  }
+  if (colecao === 'tabelasPreco') {
+    copia.faixas = jsonTexto(item.faixas) ?? '[]'
+    copia.margensGrupo = jsonTexto(item.margensGrupo) ?? '{}'
+  }
+  if (colecao === 'politicasComissao') copia.percTabelas = jsonTexto(item.percTabelas) ?? '{}'
+  // campos derivados (URLs resolvidas) não existem nas coleções
+  delete copia.imagemUrl
+  delete copia.logo
+  delete copia.logoArquivo
+  return copia
+}
+
+const bancoVazio = (): SolarDatabase => ({
+  schemaVersion: 3,
+  atualizadoEm: new Date().toISOString(),
+  produtos: [],
+  clientes: [],
+  vendedores: [],
+  politicas: [],
+  gruposFilhos: [],
+  tabelas: [],
+  condicoes: [],
+  documentos: [],
+  leads: [],
+  notificacoes: [],
+  avisos: [],
+  configuracoes: {
+    nomeFantasia: 'Solar Atacado da Construção',
+    razaoSocial: '',
+    cnpj: '',
+    corPrimaria: '#0F2A47',
+    corAcento: '#EA580C',
+    telefones: '',
+    whatsapp: '',
+    emailGestor: '',
+    endereco: '',
+    numero: '',
+    bairro: '',
+    cidade: '',
+    uf: '',
+    cep: '',
+    heroTitulo: '',
+    heroSubtitulo: '',
+    instagram: '',
+    facebook: '',
+    avisoTopo: '',
+    textoRodape: '',
+    margemMinima: 15,
+    pisoNegociacaoPercentual: 8,
+    limiteBonificacao: 1500,
+    diasSemCompra: 60,
+  },
+  sequencias: { orcamento: 0, pedido: 0, bonificacao: 0 },
+})
+
+/** Reconstrói o "banco" (SolarDatabase) a partir dos dados lidos do PocketBase. */
+const bancoDe = (dados: SolarData): SolarDatabase => ({
+  schemaVersion: 3,
+  atualizadoEm: new Date().toISOString(),
+  produtos: dados.produtos,
+  clientes: dados.clientes,
+  vendedores: dados.vendedores,
+  politicas: dados.politicas,
+  gruposFilhos: dados.gruposFilhos,
+  tabelas: dados.tabelas,
+  condicoes: dados.condicoes,
+  documentos: dados.documentos,
+  leads: dados.leads,
+  notificacoes: dados.notificacoes,
+  avisos: dados.avisos,
+  configuracoes: dados.configuracoes,
+  sequencias: dados.sequencias,
+})
+
+const PREFIXOS: Record<TipoDocumento, string> = {
+  orcamento: 'ORC',
+  pedido: 'PED',
+  bonificacao: 'BON',
+}
+
+const lerSessao = (): Sessao | null => {
+  for (const storage of [localStorage, sessionStorage]) {
+    const bruto = storage.getItem(CHAVE_SESSAO)
+    if (!bruto) continue
+    try {
+      const sessao = JSON.parse(bruto) as Sessao
+      if (sessao.expiraEm > Date.now()) return sessao
+      storage.removeItem(CHAVE_SESSAO)
+    } catch {
+      storage.removeItem(CHAVE_SESSAO)
+    }
+  }
+  return null
+}
+
+interface ContextoSolar {
+  banco: SolarDatabase
+  carregando: boolean
+  erro: string | null
+  sessao: Sessao | null
+  login: (
+    usuario: string,
+    senha: string,
+    lembrar?: boolean,
+  ) => Promise<{ ok: boolean; mensagem?: string; sessao?: Sessao }>
+  logout: () => void
+  /** Recarrega a base inteira do PocketBase. */
+  recarregar: () => Promise<void>
+  /**
+   * Aplica a mutação num rascunho do banco e sincroniza o resultado com o
+   * PocketBase: cria registros novos, atualiza alterados e EXCLUI os que
+   * saíram do rascunho. Joga erro com mensagem amigável em caso de falha.
+   */
+  atualizarBanco: (mutacao: (rascunho: SolarDatabase) => void) => Promise<void>
+  /** Emite um documento novo (número, notificação e sequência automáticos). */
+  criarDocumento: (
+    dados: Partial<Documento> &
+      Pick<Documento, 'itens' | 'tipo' | 'status' | 'clienteId' | 'vendedorId'>,
+  ) => Promise<Documento>
+  /** Grava alterações no MESMO documento (preserva número, data e histórico). */
+  editarDocumento: (id: string, dados: Partial<Documento>) => Promise<void>
+  alterarStatusDocumento: (
+    id: string,
+    status: StatusDocumento,
+    observacoes?: string,
+  ) => Promise<void>
+  excluirDocumento: (id: string) => Promise<void>
+  /** Registra um lead do site público. */
+  criarLead: (
+    dados: Omit<Lead, 'id' | 'data' | 'status'> & { status?: Lead['status'] },
+  ) => Promise<Lead>
+  /** Publica um aviso para o gestor/vendedor (indicador de não lidos). */
+  salvarAviso: (dados: Omit<Aviso, 'id' | 'data' | 'lida'> & { lida?: boolean }) => Promise<void>
+  marcarAvisoLido: (id: string) => Promise<void>
+}
+
+const SolarContext = createContext<ContextoSolar | null>(null)
+
+export function SolarProvider({ children }: { children: ReactNode }) {
+  const [banco, setBanco] = useState<SolarDatabase>(bancoVazio)
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState<string | null>(null)
+  const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao())
+  // ids reais do PocketBase por coleção + payload serializado do último estado
+  // conhecido: é a diferença contra o rascunho que decide create/update/delete
+  const idsConhecidos = useRef<Map<NomeColecao, Set<string>>>(new Map())
+  const payloads = useRef<Map<NomeColecao, Map<string, string>>>(new Map())
+  const configIdRef = useRef<string | undefined>(undefined)
+
+  const indexar = useCallback((dados: SolarData) => {
+    configIdRef.current = dados.configId
+    for (const { colecao, campo } of COLECOES) {
+      const itens = (dados as unknown as Record<string, Registro[]>)[campo] ?? []
+      idsConhecidos.current.set(colecao, new Set(itens.map((i) => String(i.id))))
+      payloads.current.set(
+        colecao,
+        new Map(itens.map((i) => [String(i.id), JSON.stringify(payloadDe(colecao, i))])),
+      )
+    }
+  }, [])
+
+  const recarregar = useCallback(async () => {
+    const dados = await carregarTudo()
+    indexar(dados)
+    setBanco(bancoDe(dados))
+  }, [indexar])
+
+  useEffect(() => {
+    recarregar()
+      .catch((e) => setErro(getErrorMessage(e)))
+      .finally(() => setCarregando(false))
+  }, [recarregar])
+
+  const login = useCallback<ContextoSolar['login']>(
+    async (usuario, senha, lembrar = false) => {
+      const nome = usuario.trim().toLowerCase()
+      if (!nome || !senha) return { ok: false, mensagem: 'Informe usuário e senha.' }
+      let nova: Sessao | null = null
+      if (nome === CREDENCIAIS_ADMIN.usuario && senha === CREDENCIAIS_ADMIN.senha) {
+        nova = {
+          perfil: 'admin',
+          usuarioId: 'admin',
+          nome: 'Administrador',
+          expiraEm: Date.now() + DURACAO_SESSAO,
+        }
+      } else {
+        const vendedor = banco.vendedores.find(
+          (v) => v.ativo && v.usuario.trim().toLowerCase() === nome,
+        )
+        if (vendedor && vendedor.senhaHash === senha) {
+          nova = {
+            perfil: 'vendedor',
+            usuarioId: vendedor.id,
+            nome: vendedor.nome,
+            expiraEm: Date.now() + DURACAO_SESSAO,
+          }
+        }
+      }
+      if (!nova) return { ok: false, mensagem: 'Usuário ou senha inválidos, ou vendedor inativo.' }
+      const storage = lembrar ? localStorage : sessionStorage
+      storage.setItem(CHAVE_SESSAO, JSON.stringify(nova))
+      const outro = lembrar ? sessionStorage : localStorage
+      outro.removeItem(CHAVE_SESSAO)
+      setSessao(nova)
+      return { ok: true, sessao: nova }
+    },
+    [banco.vendedores],
+  )
+
+  const logout = useCallback(() => {
+    localStorage.removeItem(CHAVE_SESSAO)
+    sessionStorage.removeItem(CHAVE_SESSAO)
+    setSessao(null)
+  }, [])
+
+  const proximoNumero = useCallback((tipo: TipoDocumento, rascunho: SolarDatabase): string => {
+    const atual = rascunho.sequencias[tipo] ?? 0
+    return `${PREFIXOS[tipo]}-${String(atual + 1).padStart(4, '0')}`
+  }, [])
+
+  const criarRegistro = useCallback(
+    async <T extends { id: string }>(colecao: NomeColecao, item: T): Promise<T> => {
+      const criado = await pb.collection(colecao).create(payloadDe(colecao, item as Registro))
+      const novo = { ...item, id: criado.id }
+      idsConhecidos.current.get(colecao)?.add(criado.id)
+      payloads.current
+        .get(colecao)
+        ?.set(criado.id, JSON.stringify(payloadDe(colecao, novo as Registro)))
+      return novo
+    },
+    [],
+  )
+
+  const atualizarRegistro = useCallback(async (colecao: NomeColecao, item: Registro) => {
+    const payload = payloadDe(colecao, item)
+    await pb.collection(colecao).update(String(item.id), payload)
+    payloads.current.get(colecao)?.set(String(item.id), JSON.stringify(payload))
+  }, [])
+
+  const sincronizar = useCallback(async (rascunho: SolarDatabase) => {
+    for (const { colecao, campo } of COLECOES) {
+      const atuais = ((rascunho as unknown as Record<string, Registro[]>)[campo] ??
+        []) as Registro[]
+      const conhecidos = idsConhecidos.current.get(colecao) ?? new Set<string>()
+      const payloadsAnteriores = payloads.current.get(colecao) ?? new Map<string, string>()
+      const presentes = new Set<string>()
+
+      for (const item of atuais) {
+        const id = String(item.id ?? '')
+        const payload = JSON.stringify(payloadDe(colecao, item))
+        presentes.add(id)
+        if (!id || !conhecidos.has(id)) {
+          // registro novo: cria no PocketBase e adota o id real no rascunho
+          const criado = await pb.collection(colecao).create(payloadDe(colecao, item))
+          item.id = criado.id
+          conhecidos.add(criado.id)
+          payloadsAnteriores.set(
+            criado.id,
+            JSON.stringify(payloadDe(colecao, { ...item, id: criado.id })),
+          )
+        } else if (payload !== payloadsAnteriores.get(id)) {
+          await pb.collection(colecao).update(id, payloadDe(colecao, item))
+          payloadsAnteriores.set(id, payload)
+        }
+      }
+
+      // exclusões: estavam no banco e sumiram do rascunho
+      for (const id of conhecidos) {
+        if (presentes.has(id)) continue
+        try {
+          await pb.collection(colecao).delete(id)
+        } catch (e) {
+          // registro já removido por outro usuário: só tira do índice local
+          const status = (e as { status?: number }).status
+          if (status !== 404) throw e
+        }
+        conhecidos.delete(id)
+        payloadsAnteriores.delete(id)
+      }
+    }
+
+    rascunho.atualizadoEm = new Date().toISOString()
+    if (configIdRef.current) {
+      await pb.collection('configuracoesSite').update(configIdRef.current, {
+        sequenciaOrcamento: rascunho.sequencias.orcamento,
+        sequenciaPedido: rascunho.sequencias.pedido,
+        sequenciaBonificacao: rascunho.sequencias.bonificacao,
+      })
+    }
+  }, [])
+
+  const atualizarBanco = useCallback<ContextoSolar['atualizarBanco']>(
+    async (mutacao) => {
+      const rascunho = structuredClone(banco)
+      mutacao(rascunho)
+      try {
+        await sincronizar(rascunho)
+      } catch (e) {
+        throw new Error(getErrorMessage(e))
+      }
+      setBanco(rascunho)
+    },
+    [banco, sincronizar],
+  )
+
+  const notificar = useCallback(
+    async (
+      rascunho: SolarDatabase,
+      documento: { id: string; numero: string },
+      tipoEvento: Notificacao['tipoEvento'],
+      assunto: string,
+      corpo: string,
+    ) => {
+      const notificacao: Notificacao = {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        documentoId: documento.id,
+        documentoNumero: documento.numero,
+        tipoEvento,
+        data: new Date().toISOString(),
+        destinatario: rascunho.configuracoes.emailGestor,
+        assunto,
+        corpo,
+        status: 'e-mail pretendido',
+      }
+      rascunho.notificacoes.unshift(notificacao)
+    },
+    [],
+  )
+
+  const criarDocumento = useCallback<ContextoSolar['criarDocumento']>(
+    async (dados) => {
+      const rascunho = structuredClone(banco)
+      const numero = proximoNumero(dados.tipo, rascunho)
+      const doc: Documento = {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        numero,
+        tipo: dados.tipo,
+        status: dados.status,
+        dataCriacao: new Date().toISOString(),
+        clienteId: dados.clienteId,
+        vendedorId: dados.vendedorId,
+        tabelaPreco: dados.tabelaPreco ?? '',
+        tabelaPrecoId: dados.tabelaPrecoId,
+        condicaoPagamentoId: dados.condicaoPagamentoId ?? '',
+        itens: dados.itens as ItemDocumento[],
+        subtotal: dados.subtotal ?? dados.itens.reduce((s, i) => s + i.total, 0),
+        descontoGeral: dados.descontoGeral ?? 0,
+        acrescimoGeral: dados.acrescimoGeral ?? 0,
+        total: dados.total ?? 0,
+        observacoes: dados.observacoes ?? '',
+        justificativa: dados.justificativa,
+        origemBonificacao: dados.origemBonificacao,
+      }
+      rascunho.documentos.unshift(doc)
+      rascunho.sequencias[dados.tipo] = (rascunho.sequencias[dados.tipo] ?? 0) + 1
+      await notificar(
+        rascunho,
+        doc,
+        'criacao',
+        `Novo ${dados.tipo} ${numero} emitido`,
+        `O documento ${numero} foi emitido e aguarda a análise do gestor.`,
+      )
+      try {
+        await sincronizar(rascunho)
+      } catch (e) {
+        throw new Error(getErrorMessage(e))
+      }
+      setBanco(rascunho)
+      const salvo = rascunho.documentos.find((d) => d.numero === numero)!
+      return salvo
+    },
+    [banco, notificar, proximoNumero, sincronizar],
+  )
+
+  const editarDocumento = useCallback<ContextoSolar['editarDocumento']>(
+    async (id, dados) => {
+      await atualizarBanco((rascunho) => {
+        const indice = rascunho.documentos.findIndex((d) => d.id === id)
+        if (indice >= 0) rascunho.documentos[indice] = { ...rascunho.documentos[indice], ...dados }
+      })
+      const doc = banco.documentos.find((d) => d.id === id)
+      if (doc) {
+        const rascunho = structuredClone(banco)
+        await notificar(
+          rascunho,
+          doc,
+          'mudanca_status',
+          `${doc.numero} atualizado`,
+          `O documento ${doc.numero} foi atualizado pelo gestor.`,
+        )
+        try {
+          await sincronizar(rascunho)
+        } catch {
+          // a alteração principal já foi gravada; o log extra não deve falhar a edição
+        }
+        setBanco(rascunho)
+      }
+    },
+    [atualizarBanco, banco, notificar, sincronizar],
+  )
+
+  const alterarStatusDocumento = useCallback<ContextoSolar['alterarStatusDocumento']>(
+    async (id, status, observacoes) => {
+      const doc = banco.documentos.find((d) => d.id === id)
+      await atualizarBanco((rascunho) => {
+        const alvo = rascunho.documentos.find((d) => d.id === id)
+        if (!alvo) throw new Error('Documento não encontrado.')
+        alvo.status = status
+        if (observacoes !== undefined) alvo.observacoes = observacoes
+      })
+      if (doc) {
+        const rascunho = structuredClone(banco)
+        await notificar(
+          rascunho,
+          doc,
+          'mudanca_status',
+          `${doc.numero}: status alterado para ${status}`,
+          `O documento ${doc.numero} passou para o status "${status}".`,
+        )
+        try {
+          await sincronizar(rascunho)
+        } catch {
+          // a alteração principal já foi gravada; o log extra não deve falhar a edição
+        }
+        setBanco(rascunho)
+      }
+    },
+    [atualizarBanco, banco, notificar, sincronizar],
+  )
+
+  const excluirDocumento = useCallback<ContextoSolar['excluirDocumento']>(
+    async (id) => {
+      await atualizarBanco((rascunho) => {
+        rascunho.documentos = rascunho.documentos.filter((d) => d.id !== id)
+      })
+    },
+    [atualizarBanco],
+  )
+
+  const criarLead = useCallback<ContextoSolar['criarLead']>(
+    async (dados) => {
+      const lead: Lead = {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        data: new Date().toISOString(),
+        status: dados.status ?? 'novo',
+        nome: dados.nome,
+        empresa: dados.empresa,
+        cnpjCpf: dados.cnpjCpf,
+        telefone: dados.telefone,
+        email: dados.email,
+        mensagem: dados.mensagem,
+        produtoCodigo: dados.produtoCodigo,
+      }
+      await atualizarBanco((rascunho) => {
+        rascunho.leads.unshift(lead)
+      })
+      return lead
+    },
+    [atualizarBanco],
+  )
+
+  const salvarAviso = useCallback<ContextoSolar['salvarAviso']>(
+    async (dados) => {
+      await atualizarBanco((rascunho) => {
+        rascunho.avisos = [
+          {
+            id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            data: new Date().toISOString(),
+            lida: dados.lida ?? false,
+            ...dados,
+          },
+          ...(rascunho.avisos ?? []),
+        ]
+      })
+    },
+    [atualizarBanco],
+  )
+
+  const marcarAvisoLido = useCallback<ContextoSolar['marcarAvisoLido']>(
+    async (id) => {
+      await atualizarBanco((rascunho) => {
+        rascunho.avisos = (rascunho.avisos ?? []).map((a) =>
+          a.id === id ? { ...a, lida: true } : a,
+        )
+      })
+    },
+    [atualizarBanco],
+  )
+
+  const valor = useMemo<ContextoSolar>(
+    () => ({
+      banco,
+      carregando,
+      erro,
+      sessao,
+      login,
+      logout,
+      recarregar,
+      atualizarBanco,
+      criarDocumento,
+      editarDocumento,
+      alterarStatusDocumento,
+      excluirDocumento,
+      criarLead,
+      salvarAviso,
+      marcarAvisoLido,
+    }),
+    [
+      banco,
+      carregando,
+      erro,
+      sessao,
+      login,
+      logout,
+      recarregar,
+      atualizarBanco,
+      criarDocumento,
+      editarDocumento,
+      alterarStatusDocumento,
+      excluirDocumento,
+      criarLead,
+      salvarAviso,
+      marcarAvisoLido,
+    ],
+  )
+
+  return <SolarContext.Provider value={valor}>{children}</SolarContext.Provider>
+}
+
+export const useSolar = (): ContextoSolar => {
+  const contexto = useContext(SolarContext)
+  if (!contexto) throw new Error('useSolar deve ser usado dentro de <SolarProvider>.')
+  return contexto
+}
