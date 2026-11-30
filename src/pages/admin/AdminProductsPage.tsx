@@ -132,6 +132,9 @@ export default function AdminProductsPage() {
     const duplicado = await checarProdutoDuplicado(produto.codigo, produto.id || undefined)
     if (duplicado) return alert(`Já existe um produto com o código ${produto.codigo}.`)
     try {
+      // toda gravação exige sessão PocketBase (regras @request.auth.id != ''):
+      // sem isso o PATCH anônimo em registro existente devolve 404
+      await garantirAuthPb()
       const existente = banco.produtos.find((item) => item.codigo === produto.codigo)
       const carga = {
         codigo: produto.codigo,
@@ -167,6 +170,8 @@ export default function AdminProductsPage() {
     const existente = banco.produtos.find((item) => item.codigo === codigo)
     if (!existente) return
     try {
+      // sessão PocketBase antes do delete (PATCH/DELETE anônimo devolve 404)
+      await garantirAuthPb()
       await pb.collection('produtos').delete(existente.id)
       recarregar()
     } catch (erro) {
