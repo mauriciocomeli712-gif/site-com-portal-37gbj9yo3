@@ -126,8 +126,9 @@ export default function AdminProductsPage() {
     if (!paiValido || !filhoValido)
       return alert('Grupo Pai ou Grupo Filho inválido. Selecione apenas grupos já cadastrados.')
     // anti-duplicidade: consulta direto no banco (a cópia da store é paginada e
-    // pode estar incompleta) se já existe OUTRO produto com o mesmo código
-    const duplicado = await checarProdutoDuplicado(produto.codigo)
+    // pode estar incompleta) se já existe OUTRO produto com o mesmo código —
+    // em edição/ativação, o próprio registro é excluído da comparação
+    const duplicado = await checarProdutoDuplicado(produto.codigo, produto.id || undefined)
     if (duplicado) return alert(`Já existe um produto com o código ${produto.codigo}.`)
     try {
       const existente = banco.produtos.find((item) => item.codigo === produto.codigo)
