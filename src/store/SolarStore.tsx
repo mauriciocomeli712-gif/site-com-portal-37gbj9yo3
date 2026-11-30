@@ -28,6 +28,7 @@ import type {
   TabelaPreco,
   TipoDocumento,
   Vendedor,
+  Configuracoes,
 } from '@/types'
 
 /**
@@ -81,6 +82,16 @@ const payloadDe = (colecao: NomeColecao, item: Registro): Registro => {
   delete copia.logo
   delete copia.logoArquivo
   return copia
+}
+
+/**
+ * Payload da coleção configuracoesSite a partir das Configuracoes do rascunho.
+ * `logo` (URL derivada) e `logoArquivo` (campo file, tratado só pelo salvarLogo)
+ * nunca vão no payload de texto.
+ */
+const payloadConfiguracoes = (config: Configuracoes): Registro => {
+  const { logo: _logo, logoArquivo: _logoArquivo, ...campos } = config
+  return { ...campos }
 }
 
 const bancoVazio = (): SolarDatabase => ({
@@ -384,12 +395,19 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     }
 
     rascunho.atualizadoEm = new Date().toISOString()
+    // configurações do site: atualiza o singleton existente ou CRIA o registro
+    // quando ele ainda não existe (em vez de falhar/ignorar silenciosamente)
+    const payloadConfig = {
+      ...payloadConfiguracoes(rascunho.configuracoes),
+      sequenciaOrcamento: rascunho.sequencias.orcamento,
+      sequenciaPedido: rascunho.sequencias.pedido,
+      sequenciaBonificacao: rascunho.sequencias.bonificacao,
+    }
     if (configIdRef.current) {
-      await pb.collection('configuracoesSite').update(configIdRef.current, {
-        sequenciaOrcamento: rascunho.sequencias.orcamento,
-        sequenciaPedido: rascunho.sequencias.pedido,
-        sequenciaBonificacao: rascunho.sequencias.bonificacao,
-      })
+      await pb.collection('configuracoesSite').update(configIdRef.current, payloadConfig)
+    } else {
+      const criado = await pb.collection('configuracoesSite').create(payloadConfig)
+      configIdRef.current = criado.id
     }
   }, [])
 
@@ -625,8 +643,14 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   /** Upload nativo do PocketBase: FormData no campo file; null limpa o arquivo. */
   const salvarLogo = useCallback<ContextoSolar['salvarLogo']>(
     async (arquivo) => {
-      if (!configIdRef.current)
-        throw new Error('Configurações do site não encontradas no banco de dados.')
+      if (!configIdRef.current) {
+        // registro de configurações ausente: cria o singleton com os valores
+        // carregados (padrão) em vez de lançar erro
+        const criado = await pb
+          .collection('configuracoesSite')
+          .create(payloadConfiguracoes(banco.configuracoes))
+        configIdRef.current = criado.id
+      }
       if (arquivo) {
         const form = new FormData()
         form.append('logoArquivo', arquivo)
@@ -636,7 +660,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       }
       await recarregar()
     },
-    [recarregar],
+    [banco.configuracoes, recarregar],
   )
 
   const salvarImagemGrupo = useCallback<ContextoSolar['salvarImagemGrupo']>(
