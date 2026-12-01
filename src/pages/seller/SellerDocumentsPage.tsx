@@ -90,7 +90,9 @@ export default function SellerDocumentsPage() {
             <option value="todos">Todos os status</option>
             <option value="rascunho">Rascunho</option>
             <option value="enviado">Enviado</option>
+            <option value="aguardando_aprovacao">Aguardando aprovação</option>
             <option value="aprovado">Aprovado</option>
+            <option value="devolvido">Devolvido</option>
             <option value="faturado">Faturado</option>
             <option value="cancelado">Cancelado</option>
           </select>
@@ -161,11 +163,15 @@ export default function SellerDocumentsPage() {
                       <div className="flex items-center justify-end gap-3">
                         {orcamentoEditavel(doc, dados.documentos) && (
                           <Link
-                            to={`/vendedor/orcamentos/${doc.id}/editar`}
+                            to={
+                              doc.tipo === 'pedido'
+                                ? `/vendedor/pedidos/${doc.id}/editar`
+                                : `/vendedor/orcamentos/${doc.id}/editar`
+                            }
                             className="inline-flex items-center gap-1 text-xs font-bold text-brand"
                           >
                             <Pencil className="h-3 w-3" />
-                            Editar
+                            {doc.tipo === 'pedido' ? 'Reenviar' : 'Editar'}
                           </Link>
                         )}
                         <Link

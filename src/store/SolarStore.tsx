@@ -95,6 +95,24 @@ const payloadConfiguracoes = (config: Configuracoes): Registro => {
   return { ...campos }
 }
 
+/** Produtos ativos com preço por tabela (regra compartilhada vendedor/admin). */
+export const produtosComPrecos = (banco: SolarDatabase): ProdutoVendedor[] =>
+  banco.produtos
+    .filter((produto) => produto.ativo)
+    .map((produto) => {
+      const { custo: _custo, precoOferta: _precoOferta, ...resto } = produto
+      const precos: Record<string, number> = {}
+      for (const tabela of banco.tabelas) {
+        if (!tabela.ativo) continue
+        const margem =
+          tabela.margensGrupo?.[produto.grupoFilho] ||
+          tabela.margensGrupo?.[produto.grupoPai] ||
+          tabela.margem
+        precos[tabela.id] = Math.round(produto.custo * (1 + margem / 100) * 100) / 100
+      }
+      return { ...resto, precos }
+    })
+
 const bancoVazio = (): SolarDatabase => ({
   schemaVersion: 3,
   atualizadoEm: new Date().toISOString(),
@@ -242,6 +260,8 @@ export interface DadosVendedor {
   produtos: ProdutoVendedor[]
   clientes: Cliente[]
   documentos: Documento[]
+  /** Avisos do gestor destinados a ESTE vendedor (aprovação/devolução de pedidos). */
+  avisos: Aviso[]
   tabelas: TabelaPreco[]
   condicoes: CondicaoPagamento[]
   configuracaoComercial: {
@@ -567,9 +587,10 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   )
 
   /**
-   * Núcleo comum de aprovar/devolver: grava status + mensagemGestor no
-   * documento (via atualizarBanco, que já garante sessão PocketBase) e registra
-   * um aviso para o vendedor com o resumo detalhado do que mudou.
+   * Núcleo comum de aprovar/devolver: UMA ÚNICA mutação grava status +
+   * mensagemGestor + aviso ao vendedor (o aviso detalhado do que mudou vive na
+   * MESMA gravação — um segundo sincronizar com a closure stale podia reverter
+   * a decisão). Falha propaga para a UI mostrar o erro.
    */
   const resolverAprovacao = useCallback(
     async (id: string, novoStatus: StatusDocumento, mensagemGestor: string) => {
@@ -581,10 +602,6 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         if (!alvo) throw new Error('Documento não encontrado.')
         alvo.status = novoStatus
         alvo.mensagemGestor = mensagemGestor
-      })
-      // aviso para o vendedor (não deve falhar a decisão principal)
-      try {
-        const rascunho = structuredClone(banco)
         rascunho.avisos = [
           {
             id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -602,13 +619,23 @@ export function SolarProvider({ children }: { children: ReactNode }) {
           },
           ...(rascunho.avisos ?? []),
         ]
-        await sincronizar(rascunho)
-        setBanco(rascunho)
-      } catch {
-        // a decisão (status + mensagem) já foi gravada; o aviso extra não deve falhar
-      }
+        rascunho.notificacoes.unshift({
+          id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          documentoId: doc.id,
+          documentoNumero: doc.numero,
+          tipoEvento: 'mudanca_status',
+          data: new Date().toISOString(),
+          destinatario: rascunho.configuracoes.emailGestor,
+          assunto:
+            novoStatus === 'aprovado'
+              ? `Pedido ${doc.numero} aprovado pelo gestor`
+              : `Pedido ${doc.numero} devolvido pelo gestor`,
+          corpo: mensagemGestor,
+          status: 'e-mail pretendido',
+        })
+      })
     },
-    [atualizarBanco, banco, sincronizar],
+    [atualizarBanco, banco],
   )
 
   const aprovarPedido = useCallback<ContextoSolar['aprovarPedido']>(
@@ -850,22 +877,9 @@ export function useDadosVendedor(): DadosVendedor {
     const documentos = vendedor
       ? banco.documentos.filter((doc) => doc.vendedorId === vendedor.id)
       : []
-    const produtos: ProdutoVendedor[] = vendedor
-      ? banco.produtos
-          .filter((produto) => produto.ativo)
-          .map((produto) => {
-            const { custo: _custo, precoOferta: _precoOferta, ...resto } = produto
-            const precos: Record<string, number> = {}
-            for (const tabela of banco.tabelas) {
-              if (!tabela.ativo) continue
-              const margem =
-                tabela.margensGrupo?.[produto.grupoFilho] ||
-                tabela.margensGrupo?.[produto.grupoPai] ||
-                tabela.margem
-              precos[tabela.id] = Math.round(produto.custo * (1 + margem / 100) * 100) / 100
-            }
-            return { ...resto, precos }
-          })
+    const produtos: ProdutoVendedor[] = vendedor ? produtosComPrecos(banco) : []
+    const avisos = vendedor
+      ? (banco.avisos ?? []).filter((aviso) => aviso.vendedorId === vendedor.id)
       : []
     const converterEmPedido = async (documentoId: string): Promise<Documento> => {
       const origem = banco.documentos.find((d) => d.id === documentoId)
@@ -914,6 +928,7 @@ export function useDadosVendedor(): DadosVendedor {
       produtos,
       clientes,
       documentos,
+      avisos,
       tabelas: banco.tabelas.filter((tabela) => tabela.ativo),
       condicoes: banco.condicoes.filter((condicao) => condicao.ativo),
       configuracaoComercial: {

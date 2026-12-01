@@ -11,24 +11,29 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { moeda, normaliza } from '@/lib/format'
 import { orcamentoEditavel } from '@/lib/edicao'
 import { tetoDescontoDoItem } from '@/lib/tabelaItem'
-import { useDadosVendedor } from '@/store/SolarStore'
+import { produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { ItemDocumento, TipoDocumento } from '@/types'
 
 export default function DocumentFormPage({
   tipo = 'orcamento',
+  admin = false,
 }: {
   tipo?: Extract<TipoDocumento, 'orcamento' | 'bonificacao'>
+  /** Modo gestor: edita um PEDIDO aguardando aprovação (rota /admin/documentos/:id/editar). */
+  admin?: boolean
 }) {
   const dados = useDadosVendedor()
+  const { banco } = useSolar()
   const navigate = useNavigate()
   const { documentoId } = useParams()
-  // modo edição: rota /vendedor/orcamentos/:documentoId/editar — só orçamento aberto
+  // modo edição: vendedor edita orçamento aberto; gestor edita pedido aguardando aprovação
   const emEdicao = documentoId
-    ? dados.documentos.find((item) => item.id === documentoId)
+    ? (admin ? banco.documentos : dados.documentos).find((item) => item.id === documentoId)
     : undefined
-  const editavel = !!emEdicao && orcamentoEditavel(emEdicao, dados.documentos)
+  const editavel =
+    !!emEdicao && orcamentoEditavel(emEdicao, banco.documentos, admin ? 'admin' : 'vendedor')
   const editando = !!documentoId
-  // prefill dos dados do orçamento quando a base termina de carregar em modo edição
+  // prefill dos dados do documento quando a base termina de carregar em modo edição
   const preenchido = editando && !!emEdicao
   const [clienteId, setClienteId] = useState('')
   const [tabela, setTabela] = useState('')
@@ -58,19 +63,19 @@ export default function DocumentFormPage({
   const sugestoes = useMemo(() => {
     const termo = normaliza(busca)
     if (termo.length < 2) return []
-    return dados.produtos
+    return listaProdutos
       .filter(
         (produto) =>
           normaliza(`${produto.codigo} ${produto.descricao}`).includes(termo) &&
           !itens.some((item) => item.codigo === produto.codigo),
       )
       .slice(0, 8)
-  }, [busca, dados.produtos, itens])
+  }, [busca, itens])
 
-  const tabelaPadraoId = tabela || dados.tabelas[0]?.id || ''
+  const tabelaPadraoId = tabela || banco.tabelas[0]?.id || ''
 
   const adicionar = (codigo: string) => {
-    const produto = dados.produtos.find((item) => item.codigo === codigo)
+    const produto = listaProdutos.find((item) => item.codigo === codigo)
     if (!produto) return
     const precoTabela = produto.precos[tabelaPadraoId] ?? 0
     const precoNegociado = bonificacao ? 0 : precoTabela
@@ -106,7 +111,7 @@ export default function DocumentFormPage({
     )
 
   const validarQuantidade = (codigo: string) => {
-    const produto = dados.produtos.find((item) => item.codigo === codigo)
+    const produto = listaProdutos.find((item) => item.codigo === codigo)
     const item = itens.find((valor) => valor.codigo === codigo)
     if (!produto || !item) return
     const multiplo = produto.multiploVenda
@@ -126,7 +131,7 @@ export default function DocumentFormPage({
   // teto de negociação do item: faixa da TABELA DA LINHA avaliada no total da linha
   const tetoDoItem = (item: ItemDocumento): number =>
     tetoDescontoDoItem(
-      dados.tabelas.find((t) => t.id === (item.tabela || tabelaPadraoId)),
+      banco.tabelas.find((t) => t.id === (item.tabela || tabelaPadraoId)),
       item.precoTabela * item.quantidade,
     )
 
@@ -135,7 +140,7 @@ export default function DocumentFormPage({
     setItens((atuais) =>
       atuais.map((item) => {
         if (item.codigo !== codigo) return item
-        const produto = dados.produtos.find((valor) => valor.codigo === codigo)
+        const produto = listaProdutos.find((valor) => valor.codigo === codigo)
         if (!produto) return item
         const precoTabela = produto.precos[nova] ?? 0
         // ao trocar a tabela, a negociação zera: a faixa da nova tabela pode ter outro teto
@@ -213,12 +218,14 @@ export default function DocumentFormPage({
       }
       if (editando) {
         // grava no MESMO registro: número, data de emissão e histórico preservados
-        await dados.editarDocumento(documentoId!, {
+        await (admin ? solar : dados).editarDocumento(documentoId!, {
           ...campos,
           status: emEdicao!.status,
         })
-        navigate(`/vendedor/documentos/${documentoId}`, {
-          state: { sucesso: `${emEdicao!.numero} atualizado com sucesso.` },
+        navigate(`${admin ? '/admin' : '/vendedor'}/documentos/${documentoId}`, {
+          state: {
+            sucesso: `${emEdicao!.numero} atualizado com sucesso. O pedido continua aguardando sua aprovação.`,
+          },
         })
         return
       }
@@ -244,10 +251,12 @@ export default function DocumentFormPage({
       <div className="surface mx-auto max-w-xl p-10 text-center">
         <h1 className="text-xl font-bold text-brand">Edição indisponível</h1>
         <p className="mt-2 text-sm text-slate-500">
-          Somente orçamentos abertos (ainda não convertidos em pedido) podem ser editados.
+          {admin
+            ? 'Somente pedidos aguardando aprovação podem ser editados pelo gestor.'
+            : 'Somente orçamentos abertos (ainda não convertidos em pedido) podem ser editados.'}
         </p>
         <Link
-          to={`/vendedor/documentos/${documentoId}`}
+          to={`${admin ? '/admin' : '/vendedor'}/documentos/${documentoId}`}
           className="btn-accent mt-5 inline-flex rounded-lg px-4 py-2"
         >
           Voltar ao documento
@@ -260,21 +269,25 @@ export default function DocumentFormPage({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-accent">
-            {editando ? 'Edição de orçamento' : 'Emissão comercial'}
+            {admin ? 'Edição pelo gestor' : editando ? 'Edição de orçamento' : 'Emissão comercial'}
           </p>
           <h1 className="mt-1 text-2xl font-bold text-brand sm:text-3xl">
-            {editando
-              ? `Editar orçamento ${emEdicao!.numero}`
-              : bonificacao
-                ? 'Nova bonificação'
-                : 'Novo orçamento'}
+            {admin
+              ? `Ajustar pedido ${emEdicao!.numero}`
+              : editando
+                ? `Editar orçamento ${emEdicao!.numero}`
+                : bonificacao
+                  ? 'Nova bonificação'
+                  : 'Novo orçamento'}
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            {editando
-              ? 'Altere itens, tabelas, descontos e condições — o número e a data de emissão são preservados.'
-              : bonificacao
-                ? `Limite por documento: ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`
-                : 'Monte o documento com preços, negociação e condição de pagamento.'}
+            {admin
+              ? 'Altere valores, quantidades e condições antes de aprovar. O vendedor recebe o detalhe do que mudou junto com a decisão.'
+              : editando
+                ? 'Altere itens, tabelas, descontos e condições — o número e a data de emissão são preservados.'
+                : bonificacao
+                  ? `Limite por documento: ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`
+                  : 'Monte o documento com preços, negociação e condição de pagamento.'}
           </p>
         </div>
       </div>
@@ -299,7 +312,7 @@ export default function DocumentFormPage({
                   className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
                 >
                   <option value="">Selecione...</option>
-                  {dados.clientes.map((cliente) => (
+                  {listaClientes.map((cliente) => (
                     <option key={cliente.codigo} value={cliente.codigo}>
                       {cliente.codigo} — {cliente.fantasia}
                     </option>
@@ -313,7 +326,7 @@ export default function DocumentFormPage({
                   onChange={(e) => trocarTabela(e.target.value)}
                   className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
                 >
-                  {dados.tabelas.map((item) => (
+                  {banco.tabelas.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.nome}
                     </option>
@@ -328,11 +341,13 @@ export default function DocumentFormPage({
                   className="mt-2 h-11 w-full rounded-lg border bg-white px-3 font-normal"
                 >
                   <option value="">Selecione...</option>
-                  {dados.condicoes.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.nome}
-                    </option>
-                  ))}
+                  {banco.condicoes
+                    .filter((c) => c.ativo)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.nome}
+                      </option>
+                    ))}
                 </select>
               </label>
             </div>
@@ -391,7 +406,7 @@ export default function DocumentFormPage({
                 </thead>
                 <tbody>
                   {itens.map((item) => {
-                    const produto = dados.produtos.find((valor) => valor.codigo === item.codigo)!
+                    const produto = listaProdutos.find((valor) => valor.codigo === item.codigo)!
                     const critico =
                       item.precoNegociado <
                       item.precoTabela *
@@ -415,7 +430,7 @@ export default function DocumentFormPage({
                             onChange={(e) => trocarTabelaItem(item.codigo, e.target.value)}
                             className="h-10 w-28 rounded-lg border bg-white px-2"
                           >
-                            {dados.tabelas.map((opcao) => (
+                            {banco.tabelas.map((opcao) => (
                               <option key={opcao.id} value={opcao.id}>
                                 {opcao.nome}
                               </option>
@@ -613,10 +628,18 @@ export default function DocumentFormPage({
               onClick={salvar}
               className="btn-accent mt-5 w-full rounded-lg py-3 font-bold disabled:opacity-50"
             >
-              {salvando ? 'Emitindo...' : bonificacao ? 'Emitir bonificação' : 'Salvar orçamento'}
+              {salvando
+                ? 'Salvando...'
+                : admin
+                  ? 'Salvar ajustes'
+                  : bonificacao
+                    ? 'Emitir bonificação'
+                    : 'Salvar orçamento'}
             </button>
             <p className="mt-3 text-center text-[11px] leading-4 text-slate-400">
-              A emissão registra a notificação e prepara um e-mail para o gestor.
+              {admin
+                ? 'Ao salvar, o pedido continua aguardando aprovação.'
+                : 'A emissão registra a notificação e prepara um e-mail para o gestor.'}
             </p>
           </section>
           {abaixoPiso.length > 0 && !bonificacao && (

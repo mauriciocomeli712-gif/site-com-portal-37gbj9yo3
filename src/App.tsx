@@ -71,6 +71,10 @@ export default function App() {
               <Route path="admin/condicoes" element={<AdminConditionsPage />} />
               <Route path="admin/documentos" element={<AdminDocumentsPage />} />
               <Route path="admin/documentos/:documentoId" element={<DocumentDetailPage admin />} />
+              <Route
+                path="admin/documentos/:documentoId/editar"
+                element={<DocumentFormPage admin />}
+              />
               <Route path="admin/notificacoes" element={<AdminNotificationsPage />} />
               <Route path="admin/configuracoes" element={<AdminSettingsPage />} />
               <Route path="admin/backup" element={<AdminBackupPage />} />

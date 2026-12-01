@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   ArrowLeft,
   BellRing,
   CheckCircle2,
@@ -11,6 +12,8 @@ import {
   Printer,
   RefreshCw,
   ShoppingCart,
+  ThumbsDown,
+  ThumbsUp,
 } from 'lucide-react'
 import { SolarLogo } from '@/components/SolarLogo'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
@@ -30,6 +33,8 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
   const location = useLocation()
   const [aviso, setAviso] = useState((location.state as { sucesso?: string } | null)?.sucesso ?? '')
   const [erro, setErro] = useState('')
+  const [mensagemGestor, setMensagemGestor] = useState('')
+  const [processando, setProcessando] = useState(false)
   const documento = admin
     ? solar.banco.documentos.find((item) => item.id === documentoId)
     : dadosVendedor.documentos.find((item) => item.id === documentoId)
@@ -91,6 +96,34 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
     await solar.alterarStatusDocumento(documento.id, status)
     setAviso(`Status alterado para ${status}. O log foi registrado.`)
   }
+  const aprovar = async () => {
+    setErro('')
+    setProcessando(true)
+    try {
+      await solar.aprovarPedido(documento.id, mensagemGestor.trim() || undefined)
+      setAviso(`${documento.numero} aprovado. O vendedor foi notificado com o resultado.`)
+      setMensagemGestor('')
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Falha ao aprovar o pedido.')
+    } finally {
+      setProcessando(false)
+    }
+  }
+  const devolver = async () => {
+    if (mensagemGestor.trim().length < 10)
+      return setErro('Descreva o motivo da devolução (mínimo 10 caracteres).')
+    setErro('')
+    setProcessando(true)
+    try {
+      await solar.devolverPedido(documento.id, mensagemGestor.trim())
+      setAviso(`${documento.numero} devolvido ao vendedor com o detalhe das alterações.`)
+      setMensagemGestor('')
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Falha ao devolver o pedido.')
+    } finally {
+      setProcessando(false)
+    }
+  }
 
   return (
     <div className="mx-auto max-w-[1200px]">
@@ -105,11 +138,24 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
         <div className="flex flex-wrap gap-2">
           {!admin && orcamentoEditavel(documento, banco.documentos) && (
             <Link
-              to={`/vendedor/orcamentos/${documento.id}/editar`}
+              to={
+                documento.tipo === 'pedido'
+                  ? `/vendedor/pedidos/${documento.id}/editar`
+                  : `/vendedor/orcamentos/${documento.id}/editar`
+              }
               className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
             >
               <Pencil className="h-4 w-4" />
-              Editar
+              {documento.tipo === 'pedido' ? 'Editar e reenviar' : 'Editar'}
+            </Link>
+          )}
+          {admin && documento.status === 'aguardando_aprovacao' && (
+            <Link
+              to={`/admin/pedidos/${documento.id}/editar`}
+              className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
+            >
+              <Pencil className="h-4 w-4" />
+              Editar antes de aprovar
             </Link>
           )}
           {!admin && documento.tipo === 'orcamento' && documento.status !== 'cancelado' && (
@@ -163,7 +209,66 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           {erro || aviso}
         </div>
       )}
-      {admin && (
+      {!admin && documento.status === 'aguardando_aprovacao' && (
+        <div className="no-print mb-5 flex items-center gap-2 rounded-lg border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+          Aguardando aprovação do gestor — este pedido não pode ser editado até a decisão.
+        </div>
+      )}
+      {!admin && documento.status === 'devolvido' && documento.mensagemGestor && (
+        <div className="no-print mb-5 rounded-lg border-2 border-red-300 bg-red-50 p-5">
+          <div className="flex items-center gap-2">
+            <ThumbsDown className="h-5 w-5 text-red-600" />
+            <span className="font-bold text-red-700">
+              Pedido devolvido pelo gestor — veja o que ajustar
+            </span>
+          </div>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-red-800">
+            {documento.mensagemGestor}
+          </p>
+          <p className="mt-2 text-xs font-semibold text-red-700">
+            Use "Editar e reenviar" no topo para ajustar e mandar novamente para aprovação.
+          </p>
+        </div>
+      )}
+      {admin && documento.status === 'aguardando_aprovacao' && (
+        <div className="no-print mb-5 rounded-lg border-2 border-amber-300 bg-amber-50 p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-amber-600" />
+            <span className="font-bold text-amber-800">Aguardando sua aprovação</span>
+            <span className="text-xs text-amber-700">
+              Revise os valores, aprova, devolve para ajuste ou edita antes de aprovar.
+            </span>
+          </div>
+          <textarea
+            aria-label="Mensagem para o vendedor (justificativa da decisão)"
+            value={mensagemGestor}
+            onChange={(e) => setMensagemGestor(e.target.value)}
+            rows={3}
+            placeholder="Mensagem para o vendedor (opcional na aprovação; obrigatória na devolução)"
+            className="mt-4 w-full rounded-lg border border-amber-300 bg-white p-3 text-sm"
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              disabled={processando}
+              onClick={aprovar}
+              className="flex items-center gap-2 rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+            >
+              <ThumbsUp className="h-4 w-4" />
+              Aprovar
+            </button>
+            <button
+              disabled={processando}
+              onClick={devolver}
+              className="flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+            >
+              <ThumbsDown className="h-4 w-4" />
+              Devolver ao vendedor
+            </button>
+          </div>
+        </div>
+      )}
+      {admin && documento.status !== 'aguardando_aprovacao' && (
         <div className="no-print mb-5 flex flex-wrap items-center gap-2 rounded-lg border bg-white p-4">
           <span className="mr-2 text-sm font-bold text-brand">Ações do gestor:</span>
           {(['aprovado', 'faturado'] as StatusDocumento[]).map((status) => (
