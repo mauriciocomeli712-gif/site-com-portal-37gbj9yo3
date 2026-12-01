@@ -23,7 +23,8 @@ export default function DocumentFormPage({
   admin?: boolean
 }) {
   const dados = useDadosVendedor()
-  const { banco } = useSolar()
+  const solar = useSolar()
+  const banco = solar.banco
   const navigate = useNavigate()
   const { documentoId } = useParams()
   // modo edição: vendedor edita orçamento aberto; gestor edita pedido aguardando aprovação
@@ -60,6 +61,9 @@ export default function DocumentFormPage({
     setJustificativa(emEdicao!.justificativa ?? '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preenchido])
+  const listaClientes = admin ? banco.clientes : dados.clientes
+  const listaProdutos = useMemo(() => produtosComPrecos(banco), [banco])
+  const tabelaPadraoId = tabela || banco.tabelas[0]?.id || ''
   const sugestoes = useMemo(() => {
     const termo = normaliza(busca)
     if (termo.length < 2) return []
@@ -70,9 +74,7 @@ export default function DocumentFormPage({
           !itens.some((item) => item.codigo === produto.codigo),
       )
       .slice(0, 8)
-  }, [busca, itens])
-
-  const tabelaPadraoId = tabela || banco.tabelas[0]?.id || ''
+  }, [busca, itens, listaProdutos])
 
   const adicionar = (codigo: string) => {
     const produto = listaProdutos.find((item) => item.codigo === codigo)

@@ -100,7 +100,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
     setErro('')
     setProcessando(true)
     try {
-      await solar.aprovarPedido(documento.id, mensagemGestor.trim() || undefined)
+      await solar.aprovarPedido(documento.id, mensagemGestor.trim())
       setAviso(`${documento.numero} aprovado. O vendedor foi notificado com o resultado.`)
       setMensagemGestor('')
     } catch (e) {

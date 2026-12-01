@@ -96,7 +96,17 @@ export default function AdminDocumentsPage() {
             className="h-11 rounded-lg border bg-white px-3 text-sm"
           >
             <option value="todos">Todos os status</option>
-            {['rascunho', 'enviado', 'aprovado', 'faturado', 'cancelado'].map((s) => (
+            {(
+              [
+                'aguardando_aprovacao',
+                'devolvido',
+                'rascunho',
+                'enviado',
+                'aprovado',
+                'faturado',
+                'cancelado',
+              ] as StatusDocumento[]
+            ).map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>
