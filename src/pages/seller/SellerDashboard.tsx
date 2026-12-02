@@ -10,12 +10,12 @@ import {
 } from 'lucide-react'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { comissaoDoDocumento } from '@/lib/comissao'
-import { dataBR, moeda } from '@/lib/format'
+import { dataBR, dataHoraBR, moeda } from '@/lib/format'
 import { useDadosVendedor, useSolar } from '@/store/SolarStore'
 
 export default function SellerDashboard() {
   const dados = useDadosVendedor()
-  const { banco } = useSolar()
+  const { banco, marcarAvisoLido } = useSolar()
   const vendedor = dados.vendedor
   if (!vendedor) return null
   const agora = new Date()
@@ -173,6 +173,59 @@ export default function SellerDashboard() {
             </table>
           </div>
         </section>
+        {dados.avisos.length > 0 && (
+          <section className="surface overflow-hidden xl:col-span-2">
+            <div className="flex items-center justify-between border-b p-5">
+              <div>
+                <h2 className="font-bold text-brand">Avisos do gestor</h2>
+                <p className="text-xs text-slate-500">
+                  Aprovações, devoluções e alterações nos seus documentos
+                </p>
+              </div>
+              {dados.avisos.some((a) => !a.lida) && (
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
+                  {dados.avisos.filter((a) => !a.lida).length} não lido(s)
+                </span>
+              )}
+            </div>
+            <ul className="divide-y">
+              {dados.avisos.slice(0, 5).map((aviso) => (
+                <li key={aviso.id} className={`p-5 ${aviso.lida ? '' : 'bg-amber-50/60'}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-bold text-brand">
+                      {!aviso.lida && (
+                        <span className="mr-2 inline-block h-2 w-2 rounded-full bg-amber-500" />
+                      )}
+                      {aviso.assunto ?? 'Aviso do gestor'}
+                    </p>
+                    <span className="text-xs text-slate-400">{dataHoraBR(aviso.data)}</span>
+                  </div>
+                  {aviso.documentoId && (
+                    <Link
+                      to={`/vendedor/documentos/${aviso.documentoId}`}
+                      className="mt-1 inline-flex text-xs font-bold text-accent hover:underline"
+                    >
+                      Ver documento {aviso.documentoNumero}
+                    </Link>
+                  )}
+                  {aviso.mensagem && (
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                      {aviso.mensagem}
+                    </p>
+                  )}
+                  {!aviso.lida && (
+                    <button
+                      onClick={() => void marcarAvisoLido(aviso.id)}
+                      className="mt-2 text-xs font-semibold text-slate-500 hover:text-brand"
+                    >
+                      Marcar como lido
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section className="surface p-5">
           <h2 className="font-bold text-brand">Sua política de comissão</h2>
           <div className="mt-4 rounded-lg border border-orange-100 bg-orange-50 p-4">

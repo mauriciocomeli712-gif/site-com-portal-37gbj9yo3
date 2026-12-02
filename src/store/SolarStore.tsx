@@ -13,6 +13,11 @@ import { carregarTudo, type SolarData } from '@/lib/pb-data'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { hashSenha, moeda } from '@/lib/format'
+import {
+  montarMensagemAprovacao,
+  type AlteracaoDocumento,
+  type AlteracaoItem,
+} from '@/lib/aprovacao'
 import type {
   AlteracaoGestor,
   Aviso,
@@ -627,6 +632,39 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       const doc = banco.documentos.find((d) => d.id === id)
       if (!doc) throw new Error('Documento não encontrado.')
       const vendedor = banco.vendedores.find((v) => v.id === doc.vendedorId)
+      const tipoNome = doc.tipo === 'pedido' ? 'Pedido' : 'Orçamento'
+      // snapshot do que o gestor alterou: o informado na chamada OU o já gravado
+      // na edição (aprovar preserva o relato item a item feito antes de aprovar)
+      const snapshot = (alteracoes?.length ? alteracoes : doc.alteracoesGestor) ?? []
+      const itensOrdem = (doc.itens ?? []).map((i) => i.codigo)
+      const nomesCondicao: Record<string, string> = Object.fromEntries(
+        banco.condicoes.map((c) => [c.id, c.nome]),
+      )
+      const CAMPOS_ITEM = ['quantidade', 'precoNegociado', 'prazoDias']
+      const deItens = snapshot.filter((a) =>
+        CAMPOS_ITEM.includes(a.campo),
+      ) as unknown as AlteracaoItem[]
+      const deDoc = snapshot.filter(
+        (a) => !CAMPOS_ITEM.includes(a.campo),
+      ) as unknown as AlteracaoDocumento[]
+      // aviso ao vendedor SEMPRE: aprovação simples, aprovação com alterações
+      // (relato item a item antes → agora) ou devolução — nunca silêncio
+      const mensagem = montarMensagemAprovacao({
+        numero: doc.numero,
+        acao: novoStatus === 'aprovado' ? 'aprovado' : 'devolvido',
+        alteracoes: deItens,
+        alteracoesDoc: deDoc,
+        itensOrdem,
+        nomesCondicao,
+        comentario: mensagemGestor,
+      })
+      const sufixo =
+        novoStatus === 'devolvido'
+          ? 'devolvido'
+          : snapshot.length
+            ? 'aprovado com alterações'
+            : 'aprovado'
+      const assunto = `${tipoNome} ${doc.numero} ${sufixo} pelo gestor`
       await atualizarBanco((rascunho) => {
         const alvo = rascunho.documentos.find((d) => d.id === id)
         if (!alvo) throw new Error('Documento não encontrado.')
@@ -646,15 +684,12 @@ export function SolarProvider({ children }: { children: ReactNode }) {
             id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             data: new Date().toISOString(),
             lida: false,
-            vendedorId: doc.vendedorId,
+            vendedorId: vendedor?.id ?? doc.vendedorId,
             vendedorNome: vendedor?.nome ?? doc.vendedorId,
             documentoId: doc.id,
             documentoNumero: doc.numero,
-            assunto:
-              novoStatus === 'aprovado'
-                ? `${doc.tipo === 'pedido' ? 'Pedido' : 'Orçamento'} ${doc.numero} ${novoStatus === 'aprovado' ? 'aprovado' : 'devolvido'} pelo gestor`
-                : `Pedido ${doc.numero} devolvido pelo gestor`,
-            mensagem: mensagemGestor,
+            assunto,
+            mensagem,
           },
           ...(rascunho.avisos ?? []),
         ]
@@ -665,8 +700,8 @@ export function SolarProvider({ children }: { children: ReactNode }) {
           tipoEvento: 'mudanca_status',
           data: new Date().toISOString(),
           destinatario: rascunho.configuracoes.emailGestor,
-          assunto: `${doc.tipo === 'pedido' ? 'Pedido' : 'Orçamento'} ${doc.numero} ${novoStatus === 'aprovado' ? 'aprovado' : 'devolvido'} pelo gestor`,
-          corpo: mensagemGestor,
+          assunto,
+          corpo: mensagem,
           status: 'e-mail pretendido',
         })
       })
@@ -933,7 +968,9 @@ export function useDadosVendedor(): DadosVendedor {
       : []
     const produtos: ProdutoVendedor[] = vendedor ? produtosComPrecos(banco) : []
     const avisos = vendedor
-      ? (banco.avisos ?? []).filter((aviso) => aviso.vendedorId === vendedor.id)
+      ? (banco.avisos ?? []).filter(
+          (aviso) => aviso.vendedorId === vendedor.id || aviso.vendedorId === vendedor.usuario,
+        )
       : []
     const converterEmPedido = async (documentoId: string): Promise<Documento> => {
       const origem = banco.documentos.find((d) => d.id === documentoId)
@@ -952,6 +989,8 @@ export function useDadosVendedor(): DadosVendedor {
         origemBonificacao: undefined,
         pedidoOrigem: origem.id,
         mensagemGestor: undefined,
+        // o pedido novo não herda o histórico de alterações do orçamento de origem
+        alteracoesGestor: undefined,
       }
       let criado: Documento | null = null
       await atualizarBanco((rascunho) => {

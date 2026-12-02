@@ -244,6 +244,39 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           {documento.tipo === 'pedido' ? 'pedido' : 'orçamento'} não pode ser editado até a decisão.
         </div>
       )}
+      {!admin && documento.status === 'aprovado' && !!documento.alteracoesGestor?.length && (
+        <div className="no-print mb-5 rounded-lg border-2 border-green-300 bg-green-50 p-5">
+          <div className="flex items-center gap-2">
+            <ThumbsUp className="h-5 w-5 text-green-700" />
+            <span className="font-bold text-green-800">
+              {documento.tipo === 'pedido' ? 'Pedido' : 'Orçamento'} aprovado com alterações do
+              gestor
+            </span>
+          </div>
+          <div className="mt-3 rounded-lg border border-green-200 bg-white p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              O que o gestor alterou (antes → agora)
+            </p>
+            <ul className="mt-2 space-y-1 text-sm leading-6 text-slate-700">
+              {documento.alteracoesGestor.map((alt, i) => (
+                <li key={`${alt.campo}-${alt.codigo ?? i}`}>
+                  {alt.codigo && <strong className="text-brand">{alt.codigo}</strong>}
+                  {alt.descricao && <span className="text-slate-500"> {alt.descricao}</span>}
+                  <span className="ml-1 font-semibold">
+                    {ROTULOS_CAMPO[alt.campo] ?? alt.campo}: {rotuloValor(alt)} →{' '}
+                    {rotuloValor(alt, true, alt.campo === 'condicao' ? condicao?.nome : undefined)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {documento.mensagemGestor && (
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-green-900">
+              {documento.mensagemGestor}
+            </p>
+          )}
+        </div>
+      )}
       {!admin &&
         documento.status === 'devolvido' &&
         (documento.mensagemGestor || documento.alteracoesGestor?.length) && (
