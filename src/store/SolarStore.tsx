@@ -12,7 +12,7 @@ import pb from '@/lib/pocketbase/client'
 import { carregarTudo, type SolarData } from '@/lib/pb-data'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
-import { moeda } from '@/lib/format'
+import { hashSenha, moeda } from '@/lib/format'
 import type {
   Aviso,
   Cliente,
@@ -69,6 +69,11 @@ type Registro = Record<string, unknown>
 /** Converte um item do rascunho no payload da coleção PocketBase. */
 const payloadDe = (colecao: NomeColecao, item: Registro): Registro => {
   const copia: Registro = { ...item }
+  // o id local do rascunho (ex. "local-...", "v-...") NUNCA vai no payload: o
+  // PocketBase só aceita id de exatamente 15 caracteres no create e devolve
+  // 400 "Failed to create record." com qualquer outro formato. O id real é
+  // adotado no rascunho depois, a partir da resposta do create (sincronizar).
+  delete copia.id
   if (colecao === 'documentos') {
     copia.itens = jsonTexto(item.itens) ?? '[]'
     copia.comissaoSnapshot = jsonTexto(item.comissaoSnapshot)
@@ -327,7 +332,8 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         const vendedor = banco.vendedores.find(
           (v) => v.ativo && v.usuario.trim().toLowerCase() === nome,
         )
-        if (vendedor && vendedor.senhaHash === senha) {
+        // o banco guarda o hash fnv1a (hashSenha) — compara hash com hash
+        if (vendedor && vendedor.senhaHash === hashSenha(senha)) {
           nova = {
             perfil: 'vendedor',
             usuarioId: vendedor.id,
