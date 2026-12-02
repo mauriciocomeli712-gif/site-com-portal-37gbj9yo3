@@ -255,7 +255,33 @@ export default function DocumentFormPage({
     }
   }
 
-  if (editando && emEdicao && !editavel)
+  // documento ainda não carregado (base carregando) ou inexistente: nunca ler
+  // campos de emEdicao indefinido
+  if (editando && !emEdicao)
+    return (
+      <div className="surface mx-auto max-w-xl p-10 text-center">
+        <h1 className="text-xl font-bold text-brand">
+          {solar.carregando ? 'Carregando documento…' : 'Documento não encontrado'}
+        </h1>
+        <p className="mt-2 text-sm text-slate-500">
+          {solar.carregando
+            ? 'Aguarde um instante enquanto o documento é carregado.'
+            : admin
+              ? 'Este documento não está disponível para edição pelo gestor.'
+              : 'Este documento não está na sua carteira ou não existe mais.'}
+        </p>
+        {!solar.carregando && (
+          <Link
+            to={`${admin ? '/admin' : '/vendedor'}/documentos`}
+            className="btn-accent mt-5 inline-flex rounded-lg px-4 py-2"
+          >
+            Voltar aos documentos
+          </Link>
+        )}
+      </div>
+    )
+
+  if (editando && !editavel)
     return (
       <div className="surface mx-auto max-w-xl p-10 text-center">
         <h1 className="text-xl font-bold text-brand">Edição indisponível</h1>
@@ -417,7 +443,9 @@ export default function DocumentFormPage({
                 </thead>
                 <tbody>
                   {itens.map((item) => {
-                    const produto = listaProdutos.find((valor) => valor.codigo === item.codigo)!
+                    // produto pode ter saído da lista (inativado/excluído): renderizar sem crashar
+                    const produto = listaProdutos.find((valor) => valor.codigo === item.codigo)
+                    const multiplo = produto?.multiploVenda ?? 1
                     const critico =
                       item.precoNegociado <
                       item.precoTabela *
@@ -430,9 +458,11 @@ export default function DocumentFormPage({
                         <td className="px-3 py-3">
                           <strong className="text-xs text-brand">{item.codigo}</strong>
                           <p className="max-w-xs text-xs">{item.descricao}</p>
-                          <span className="text-[10px] text-slate-400">
-                            Múltiplo {produto.multiploVenda}
-                          </span>
+                          {produto && (
+                            <span className="text-[10px] text-slate-400">
+                              Múltiplo {produto.multiploVenda}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-3">
                           <select
@@ -451,8 +481,8 @@ export default function DocumentFormPage({
                         <td className="px-3 py-3">
                           <input
                             type="number"
-                            min={produto.multiploVenda}
-                            step={produto.multiploVenda}
+                            min={multiplo}
+                            step={multiplo}
                             value={item.quantidade}
                             onChange={(e) =>
                               atualizarItem(item.codigo, {
