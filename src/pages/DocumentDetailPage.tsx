@@ -21,9 +21,27 @@ import { comissaoDoDocumento } from '@/lib/comissao'
 import { orcamentoEditavel } from '@/lib/edicao'
 import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
+import type { AlteracaoGestor } from '@/types'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { StatusDocumento } from '@/types'
+
+const ROTULOS_CAMPO: Record<string, string> = {
+  quantidade: 'quantidade',
+  precoNegociado: 'preço negociado',
+  prazoDias: 'prazo',
+  descontoGeral: 'desconto geral',
+  acrescimoGeral: 'acréscimo geral',
+  condicao: 'condição de pagamento',
+}
+
+const rotuloValor = (alt: AlteracaoGestor, depois = false): string => {
+  const valor = depois ? alt.depois : alt.antes
+  if (alt.campo === 'condicao') return String(valor) || '—'
+  if (alt.campo === 'prazoDias') return `${Number(valor) || 0}d`
+  if (alt.campo === 'quantidade') return String(valor)
+  return moeda(Number(valor) || 0)
+}
 
 export default function DocumentDetailPage({ admin = false }: { admin?: boolean }) {
   const { documentoId } = useParams()
@@ -38,6 +56,15 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
   const documento = admin
     ? solar.banco.documentos.find((item) => item.id === documentoId)
     : dadosVendedor.documentos.find((item) => item.id === documentoId)
+  // Enquanto a base ainda está carregando (F5 direto na URL de detalhe), NÃO
+  // tratar como "não encontrado" — só mostrar o aviso quando a base já chegou.
+  if (!documento && solar.carregando)
+    return (
+      <div className="surface mx-auto max-w-xl p-10 text-center">
+        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-brand" />
+        <p className="mt-4 text-sm font-semibold text-slate-500">Carregando documento…</p>
+      </div>
+    )
   if (!documento)
     return (
       <div className="surface mx-auto max-w-xl p-10 text-center">
@@ -216,23 +243,44 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           {documento.tipo === 'pedido' ? 'pedido' : 'orçamento'} não pode ser editado até a decisão.
         </div>
       )}
-      {!admin && documento.status === 'devolvido' && documento.mensagemGestor && (
-        <div className="no-print mb-5 rounded-lg border-2 border-red-300 bg-red-50 p-5">
-          <div className="flex items-center gap-2">
-            <ThumbsDown className="h-5 w-5 text-red-600" />
-            <span className="font-bold text-red-700">
-              {documento.tipo === 'pedido' ? 'Pedido' : 'Orçamento'} devolvido pelo gestor — veja o
-              que ajustar
-            </span>
+      {!admin &&
+        documento.status === 'devolvido' &&
+        (documento.mensagemGestor || documento.alteracoesGestor?.length) && (
+          <div className="no-print mb-5 rounded-lg border-2 border-red-300 bg-red-50 p-5">
+            <div className="flex items-center gap-2">
+              <ThumbsDown className="h-5 w-5 text-red-600" />
+              <span className="font-bold text-red-700">
+                {documento.tipo === 'pedido' ? 'Pedido' : 'Orçamento'} devolvido pelo gestor — veja
+                o que ajustar
+              </span>
+            </div>
+            {documento.alteracoesGestor && documento.alteracoesGestor.length > 0 && (
+              <div className="mt-3 rounded-lg border border-red-200 bg-white p-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  O que o gestor alterou (antes → agora)
+                </p>
+                <ul className="mt-2 space-y-1 text-sm leading-6 text-slate-700">
+                  {documento.alteracoesGestor.map((alt, i) => (
+                    <li key={`${alt.campo}-${alt.codigo ?? i}`}>
+                      {alt.codigo && <strong className="text-brand">{alt.codigo}</strong>}
+                      {alt.descricao && <span className="text-slate-500"> {alt.descricao}</span>}
+                      <span className="ml-1 font-semibold">
+                        {ROTULOS_CAMPO[alt.campo] ?? alt.campo}: {rotuloValor(alt)} →{' '}
+                        {rotuloValor(alt, true)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-red-800">
+              {documento.mensagemGestor}
+            </p>
+            <p className="mt-2 text-xs font-semibold text-red-700">
+              Use "Editar e reenviar" no topo para ajustar e mandar novamente para aprovação.
+            </p>
           </div>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-red-800">
-            {documento.mensagemGestor}
-          </p>
-          <p className="mt-2 text-xs font-semibold text-red-700">
-            Use "Editar e reenviar" no topo para ajustar e mandar novamente para aprovação.
-          </p>
-        </div>
-      )}
+        )}
       {admin && documento.status === 'aguardando_aprovacao' && (
         <div className="no-print mb-5 rounded-lg border-2 border-amber-300 bg-amber-50 p-5">
           <div className="flex flex-wrap items-center gap-2">

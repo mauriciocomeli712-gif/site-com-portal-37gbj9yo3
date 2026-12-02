@@ -248,6 +248,8 @@ export const mapearDocumento = (r: RecordModel): Documento => ({
   comissaoSnapshot: json<Documento['comissaoSnapshot']>(r.comissaoSnapshot, undefined) || undefined,
   // resumo detalhado (item a item) do que o gestor alterou ao aprovar/devolver
   mensagemGestor: texto(r.mensagemGestor) || undefined,
+  // snapshot item a item das alterações do gestor (qtde, preço, prazo, totais)
+  alteracoesGestor: json<Documento['alteracoesGestor']>(r.alteracoesGestor, undefined) || undefined,
 })
 
 export const mapearLead = (r: RecordModel): Lead => ({

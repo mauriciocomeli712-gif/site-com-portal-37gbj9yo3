@@ -208,6 +208,23 @@ export interface Documento {
   comissaoSnapshot?: ComissaoDocumento
   /** Mensagem detalhada (item a item) do que o gestor alterou ao aprovar/devolver. */
   mensagemGestor?: string
+  /** Snapshot item a item das alterações do gestor (qtde, preço, prazo, desconto/acréscimo). */
+  alteracoesGestor?: AlteracaoGestor[]
+}
+
+/** Uma alteração registrada do gestor num documento (antes → depois). */
+export interface AlteracaoGestor {
+  codigo?: string
+  descricao?: string
+  campo:
+    | 'quantidade'
+    | 'precoNegociado'
+    | 'prazoDias'
+    | 'descontoGeral'
+    | 'acrescimoGeral'
+    | 'condicao'
+  antes: number | string
+  depois: number | string
 }
 
 export interface Lead {

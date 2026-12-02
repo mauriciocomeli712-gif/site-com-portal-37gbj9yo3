@@ -14,6 +14,7 @@ import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { hashSenha, moeda } from '@/lib/format'
 import type {
+  AlteracaoGestor,
   Aviso,
   Cliente,
   CondicaoPagamento,
@@ -83,6 +84,7 @@ const payloadDe = (colecao: NomeColecao, item: Registro): Registro => {
   if (colecao === 'documentos') {
     copia.itens = jsonTexto(item.itens) ?? '[]'
     copia.comissaoSnapshot = jsonTexto(item.comissaoSnapshot)
+    copia.alteracoesGestor = jsonTexto(item.alteracoesGestor)
   }
   if (colecao === 'tabelasPreco') {
     copia.faixas = jsonTexto(item.faixas) ?? '[]'
@@ -239,9 +241,19 @@ interface ContextoSolar {
     observacoes?: string,
   ) => Promise<void>
   /** Aprova o pedido do vendedor, gravando o resumo item a item das mudanças do gestor. */
-  aprovarPedido: (id: string, mensagemGestor: string) => Promise<void>
+  aprovarPedido: (
+    id: string,
+    mensagemGestor: string,
+    alteracoes?: AlteracaoGestor[],
+  ) => Promise<void>
   /** Devolve o pedido ao vendedor com o resumo das mudanças (status devolvido). */
-  devolverPedido: (id: string, mensagemGestor: string) => Promise<void>
+  devolverPedido: (
+    id: string,
+    mensagemGestor: string,
+    alteracoes?: AlteracaoGestor[],
+  ) => Promise<void>
+  /** Registra as alterações feitas pelo gestor numa edição antes de aprovar (snapshot item a item). */
+  registrarAlteracoesGestor: (id: string, alteracoes: AlteracaoGestor[]) => Promise<void>
   excluirDocumento: (id: string) => Promise<void>
   /** Registra um lead do site público. */
   criarLead: (
@@ -534,60 +546,58 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     [banco, notificar, proximoNumero, sincronizar],
   )
 
+  /**
+   * Edita o documento numa ÚNICA mutação: gravação e log de notificação na
+   * MESMA sincronização. O segundo sincronizar que existia aqui (com a closure
+   * `banco` JÁ STALE — sem o status recém-gravado) regravava o documento com o
+   * status antigo, revertendo o "aguardando_aprovacao" do reenvio do vendedor:
+   * o admin não via nada na fila e o vendedor perdia o status ao voltar.
+   */
   const editarDocumento = useCallback<ContextoSolar['editarDocumento']>(
     async (id, dados) => {
       await atualizarBanco((rascunho) => {
         const indice = rascunho.documentos.findIndex((d) => d.id === id)
-        if (indice >= 0) rascunho.documentos[indice] = { ...rascunho.documentos[indice], ...dados }
+        if (indice < 0) throw new Error('Documento não encontrado.')
+        rascunho.documentos[indice] = { ...rascunho.documentos[indice], ...dados }
+        const doc = rascunho.documentos[indice]
+        rascunho.notificacoes.unshift({
+          id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          documentoId: doc.id,
+          documentoNumero: doc.numero,
+          tipoEvento: 'mudanca_status',
+          data: new Date().toISOString(),
+          destinatario: rascunho.configuracoes.emailGestor,
+          assunto: `${doc.numero} atualizado`,
+          corpo: `O documento ${doc.numero} foi atualizado${dados.status ? ` (status: ${dados.status})` : ' pelo gestor'}.`,
+          status: 'e-mail pretendido',
+        })
       })
-      const doc = banco.documentos.find((d) => d.id === id)
-      if (doc) {
-        const rascunho = structuredClone(banco)
-        await notificar(
-          rascunho,
-          doc,
-          'mudanca_status',
-          `${doc.numero} atualizado`,
-          `O documento ${doc.numero} foi atualizado pelo gestor.`,
-        )
-        try {
-          await sincronizar(rascunho)
-        } catch {
-          // a alteração principal já foi gravada; o log extra não deve falhar a edição
-        }
-        setBanco(rascunho)
-      }
     },
-    [atualizarBanco, banco, notificar, sincronizar],
+    [atualizarBanco],
   )
 
+  /** Mesmo padrão da edição: status + log numa ÚNICA gravação. */
   const alterarStatusDocumento = useCallback<ContextoSolar['alterarStatusDocumento']>(
     async (id, status, observacoes) => {
-      const doc = banco.documentos.find((d) => d.id === id)
       await atualizarBanco((rascunho) => {
         const alvo = rascunho.documentos.find((d) => d.id === id)
         if (!alvo) throw new Error('Documento não encontrado.')
         alvo.status = status
         if (observacoes !== undefined) alvo.observacoes = observacoes
+        rascunho.notificacoes.unshift({
+          id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          documentoId: alvo.id,
+          documentoNumero: alvo.numero,
+          tipoEvento: 'mudanca_status',
+          data: new Date().toISOString(),
+          destinatario: rascunho.configuracoes.emailGestor,
+          assunto: `${alvo.numero}: status alterado para ${status}`,
+          corpo: `O documento ${alvo.numero} passou para o status "${status}".`,
+          status: 'e-mail pretendido',
+        })
       })
-      if (doc) {
-        const rascunho = structuredClone(banco)
-        await notificar(
-          rascunho,
-          doc,
-          'mudanca_status',
-          `${doc.numero}: status alterado para ${status}`,
-          `O documento ${doc.numero} passou para o status "${status}".`,
-        )
-        try {
-          await sincronizar(rascunho)
-        } catch {
-          // a alteração principal já foi gravada; o log extra não deve falhar a edição
-        }
-        setBanco(rascunho)
-      }
     },
-    [atualizarBanco, banco, notificar, sincronizar],
+    [atualizarBanco],
   )
 
   const excluirDocumento = useCallback<ContextoSolar['excluirDocumento']>(
@@ -606,7 +616,12 @@ export function SolarProvider({ children }: { children: ReactNode }) {
    * a decisão). Falha propaga para a UI mostrar o erro.
    */
   const resolverAprovacao = useCallback(
-    async (id: string, novoStatus: StatusDocumento, mensagemGestor: string) => {
+    async (
+      id: string,
+      novoStatus: StatusDocumento,
+      mensagemGestor: string,
+      alteracoes?: AlteracaoGestor[],
+    ) => {
       const doc = banco.documentos.find((d) => d.id === id)
       if (!doc) throw new Error('Documento não encontrado.')
       const vendedor = banco.vendedores.find((v) => v.id === doc.vendedorId)
@@ -615,6 +630,9 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         if (!alvo) throw new Error('Documento não encontrado.')
         alvo.status = novoStatus
         alvo.mensagemGestor = mensagemGestor
+        // snapshot item a item do que o gestor alterou: alimenta o banner do
+        // vendedor no detalhe (antes → depois de qtde, preço, prazo e totais)
+        alvo.alteracoesGestor = alteracoes && alteracoes.length ? alteracoes : undefined
         rascunho.avisos = [
           {
             id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -652,17 +670,33 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   )
 
   const aprovarPedido = useCallback<ContextoSolar['aprovarPedido']>(
-    async (id, mensagemGestor) => {
-      await resolverAprovacao(id, 'aprovado', mensagemGestor)
+    async (id, mensagemGestor, alteracoes) => {
+      await resolverAprovacao(id, 'aprovado', mensagemGestor, alteracoes)
     },
     [resolverAprovacao],
   )
 
   const devolverPedido = useCallback<ContextoSolar['devolverPedido']>(
-    async (id, mensagemGestor) => {
-      await resolverAprovacao(id, 'devolvido', mensagemGestor)
+    async (id, mensagemGestor, alteracoes) => {
+      await resolverAprovacao(id, 'devolvido', mensagemGestor, alteracoes)
     },
     [resolverAprovacao],
+  )
+
+  /**
+   * Grava SÓ o snapshot das alterações do gestor numa edição antes de aprovar
+   * (status preservado). UMA ÚNICA mutação: sem segundo sincronizar com closure
+   * stale, que é o que revertia o status gravado (bug do reenvio).
+   */
+  const registrarAlteracoesGestor = useCallback<ContextoSolar['registrarAlteracoesGestor']>(
+    async (id, alteracoes) => {
+      await atualizarBanco((rascunho) => {
+        const alvo = rascunho.documentos.find((d) => d.id === id)
+        if (!alvo) throw new Error('Documento não encontrado.')
+        alvo.alteracoesGestor = alteracoes.length ? alteracoes : undefined
+      })
+    },
+    [atualizarBanco],
   )
 
   const criarLead = useCallback<ContextoSolar['criarLead']>(
@@ -822,6 +856,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       alterarStatusDocumento,
       aprovarPedido,
       devolverPedido,
+      registrarAlteracoesGestor,
       excluirDocumento,
       criarLead,
       salvarAviso,
@@ -847,6 +882,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       alterarStatusDocumento,
       aprovarPedido,
       devolverPedido,
+      registrarAlteracoesGestor,
       excluirDocumento,
       criarLead,
       salvarAviso,

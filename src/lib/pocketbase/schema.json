@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T16:29:21.753Z",
+  "generatedAt": "2026-12-02T17:54:15.758Z",
   "collections": [
     {
       "name": "users",
@@ -964,6 +964,12 @@
         {
           "name": "mensagemGestor",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "alteracoesGestor",
+          "type": "json",
           "required": false,
           "system": false
         }
