@@ -35,9 +35,10 @@ const ROTULOS_CAMPO: Record<string, string> = {
   condicao: 'condição de pagamento',
 }
 
-const rotuloValor = (alt: AlteracaoGestor, depois = false): string => {
+const rotuloValor = (alt: AlteracaoGestor, depois = false, nomeCondicao?: string): string => {
   const valor = depois ? alt.depois : alt.antes
-  if (alt.campo === 'condicao') return String(valor) || '—'
+  // condição de pagamento: mostra o NOME (resolvido contra o banco), não o id cru
+  if (alt.campo === 'condicao') return nomeCondicao ?? (String(valor) || '—')
   if (alt.campo === 'prazoDias') return `${Number(valor) || 0}d`
   if (alt.campo === 'quantidade') return String(valor)
   return moeda(Number(valor) || 0)
@@ -266,7 +267,11 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
                       {alt.descricao && <span className="text-slate-500"> {alt.descricao}</span>}
                       <span className="ml-1 font-semibold">
                         {ROTULOS_CAMPO[alt.campo] ?? alt.campo}: {rotuloValor(alt)} →{' '}
-                        {rotuloValor(alt, true)}
+                        {rotuloValor(
+                          alt,
+                          true,
+                          alt.campo === 'condicao' ? condicao?.nome : undefined,
+                        )}
                       </span>
                     </li>
                   ))}

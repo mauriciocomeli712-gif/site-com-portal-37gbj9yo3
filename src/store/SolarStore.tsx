@@ -233,7 +233,9 @@ interface ContextoSolar {
     dados: Partial<Documento> &
       Pick<Documento, 'itens' | 'tipo' | 'status' | 'clienteId' | 'vendedorId'>,
   ) => Promise<Documento>
-  /** Grava alterações no MESMO documento (preserva número, data e histórico). */
+  /** Grava alterações no MESMO documento (preserva número, data e histórico).
+   * Tudo em `dados` — inclusive status e alteracoesGestor — vai no payload do
+   * update do PocketBase; nada é setado só no estado local. */
   editarDocumento: (id: string, dados: Partial<Documento>) => Promise<void>
   alterarStatusDocumento: (
     id: string,
@@ -631,8 +633,14 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         alvo.status = novoStatus
         alvo.mensagemGestor = mensagemGestor
         // snapshot item a item do que o gestor alterou: alimenta o banner do
-        // vendedor no detalhe (antes → depois de qtde, preço, prazo e totais)
-        alvo.alteracoesGestor = alteracoes && alteracoes.length ? alteracoes : undefined
+        // vendedor no detalhe (antes → depois de qtde, preço, prazo e totais).
+        // Sem alterações explícitas, PRESERVA o snapshot já gravado na edição
+        // do gestor (aprovar/devolver nunca apaga o relato item a item).
+        alvo.alteracoesGestor = alteracoes
+          ? alteracoes.length
+            ? alteracoes
+            : undefined
+          : alvo.alteracoesGestor
         rascunho.avisos = [
           {
             id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -644,7 +652,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
             documentoNumero: doc.numero,
             assunto:
               novoStatus === 'aprovado'
-                ? `Pedido ${doc.numero} aprovado pelo gestor`
+                ? `${doc.tipo === 'pedido' ? 'Pedido' : 'Orçamento'} ${doc.numero} ${novoStatus === 'aprovado' ? 'aprovado' : 'devolvido'} pelo gestor`
                 : `Pedido ${doc.numero} devolvido pelo gestor`,
             mensagem: mensagemGestor,
           },
@@ -657,10 +665,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
           tipoEvento: 'mudanca_status',
           data: new Date().toISOString(),
           destinatario: rascunho.configuracoes.emailGestor,
-          assunto:
-            novoStatus === 'aprovado'
-              ? `Pedido ${doc.numero} aprovado pelo gestor`
-              : `Pedido ${doc.numero} devolvido pelo gestor`,
+          assunto: `${doc.tipo === 'pedido' ? 'Pedido' : 'Orçamento'} ${doc.numero} ${novoStatus === 'aprovado' ? 'aprovado' : 'devolvido'} pelo gestor`,
           corpo: mensagemGestor,
           status: 'e-mail pretendido',
         })

@@ -12,6 +12,7 @@ import { moeda, normaliza, percentual } from '@/lib/format'
 import { orcamentoEditavel } from '@/lib/edicao'
 import { comissaoDoDocumento } from '@/lib/comissao'
 import { violacoesTetoDesconto } from '@/lib/tabelaItem'
+import { diferencasDocumento, diferencasItens } from '@/lib/aprovacao'
 import { mensagemErro, produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { ItemDocumento, TipoDocumento } from '@/types'
 
@@ -254,9 +255,33 @@ export default function DocumentFormPage({
         // vendedor reenvia documento devolvido (pedido ou orçamento): volta para a fila
         const reenvio = !admin && emEdicao!.status === 'devolvido'
         const statusFinal = admin || !reenvio ? emEdicao!.status : 'aguardando_aprovacao'
+        // relato item a item do que o gestor alterou (antes → depois), gravado
+        // junto com o status no MESMO payload do PocketBase: alimenta o banner
+        // do vendedor quando o documento é devolvido/aprovado
+        const alteracoes =
+          admin && emEdicao
+            ? [
+                ...diferencasItens(emEdicao.itens ?? [], itens),
+                ...diferencasDocumento(
+                  {
+                    descontoGeral: emEdicao.descontoGeral,
+                    acrescimoGeral: emEdicao.acrescimoGeral,
+                    condicaoPagamentoId: emEdicao.condicaoPagamentoId,
+                  },
+                  {
+                    descontoGeral,
+                    acrescimoGeral,
+                    condicaoPagamentoId: condicaoId,
+                  },
+                ),
+              ]
+            : undefined
         await (admin ? solar : dados).editarDocumento(documentoId!, {
           ...campos,
           status: statusFinal,
+          // NO PAYLOAD do mesmo update: sem isto, o relato do gestor não
+          // sobrevive ao recarregar (era visível só no estado local)
+          ...(alteracoes !== undefined ? { alteracoesGestor: alteracoes } : {}),
         })
         const nomeTipo = emEdicao!.tipo === 'pedido' ? 'Pedido' : 'Orçamento'
         navigate(`${admin ? '/admin' : '/vendedor'}/documentos/${documentoId}`, {
