@@ -8,8 +8,9 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { moeda, normaliza } from '@/lib/format'
+import { moeda, normaliza, percentual } from '@/lib/format'
 import { orcamentoEditavel } from '@/lib/edicao'
+import { comissaoDoDocumento } from '@/lib/comissao'
 import { tetoDescontoDoItem } from '@/lib/tabelaItem'
 import { produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { ItemDocumento, TipoDocumento } from '@/types'
@@ -168,6 +169,19 @@ export default function DocumentFormPage({
   const valorBonificado = bonificacao
     ? itens.reduce((soma, item) => soma + item.precoTabela * item.quantidade, 0)
     : 0
+  // visão do gestor: comissão por linha do rascunho atual — base da margem bruta (somente admin)
+  const comissaoRascunho = useMemo(() => {
+    if (!admin || !emEdicao) return undefined
+    return comissaoDoDocumento(
+      { ...emEdicao, itens },
+      banco.produtos,
+      banco.vendedores,
+      banco.politicas,
+      banco.tabelas,
+      banco.gruposFilhos,
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [admin, emEdicao, itens])
 
   const salvar = async () => {
     setErro('')
@@ -232,8 +246,8 @@ export default function DocumentFormPage({
           state: {
             sucesso:
               admin || emEdicao!.tipo !== 'pedido'
-                ? `${emEdicao!.numero} atualizado com sucesso. O pedido continua aguardando sua aprovação.`
-                : `${emEdicao!.numero} reenviado. O pedido voltou para a aprovação do gestor.`,
+                ? `${emEdicao!.numero} atualizado com sucesso. O documento continua aguardando sua aprovação.`
+                : `${emEdicao!.numero} reenviado. O documento voltou para a aprovação do gestor.`,
           },
         })
         return
@@ -241,12 +255,15 @@ export default function DocumentFormPage({
       const documento = await dados.criarDocumento({
         ...campos,
         tipo,
-        status: 'rascunho',
+        // aprovação obrigatória: orçamento nasce direto na fila do gestor
+        status: bonificacao ? 'rascunho' : 'aguardando_aprovacao',
         origemBonificacao: bonificacao ? 'Bonificação comercial' : undefined,
       })
       navigate(`/vendedor/documentos/${documento.id}`, {
         state: {
-          sucesso: `${documento.numero} criado. O log de notificação foi registrado e o e-mail do gestor foi preparado.`,
+          sucesso: bonificacao
+            ? `${documento.numero} criado. O log de notificação foi registrado e o e-mail do gestor foi preparado.`
+            : `${documento.numero} criado e enviado para a aprovação do gestor.`,
         },
       })
     } catch (e) {
@@ -287,7 +304,7 @@ export default function DocumentFormPage({
         <h1 className="text-xl font-bold text-brand">Edição indisponível</h1>
         <p className="mt-2 text-sm text-slate-500">
           {admin
-            ? 'Somente pedidos aguardando aprovação podem ser editados pelo gestor.'
+            ? 'Somente documentos aguardando aprovação podem ser editados pelo gestor.'
             : 'Somente orçamentos abertos (ainda não convertidos em pedido) podem ser editados.'}
         </p>
         <Link
@@ -308,7 +325,7 @@ export default function DocumentFormPage({
           </p>
           <h1 className="mt-1 text-2xl font-bold text-brand sm:text-3xl">
             {admin
-              ? `Ajustar pedido ${emEdicao!.numero}`
+              ? `Ajustar ${emEdicao!.tipo === 'orcamento' ? 'orçamento' : 'pedido'} ${emEdicao!.numero}`
               : editando
                 ? emEdicao!.tipo === 'pedido'
                   ? `Editar pedido ${emEdicao!.numero}`
@@ -438,6 +455,12 @@ export default function DocumentFormPage({
                       Preço {bonificacao ? 'bonificado' : 'negociado'}
                     </th>
                     <th className="px-3 py-3 text-right">Total</th>
+                    {admin && (
+                      <>
+                        <th className="px-3 py-3 text-right">Custo un.</th>
+                        <th className="px-3 py-3 text-right">Margem bruta</th>
+                      </>
+                    )}
                     <th />
                   </tr>
                 </thead>
@@ -450,6 +473,19 @@ export default function DocumentFormPage({
                       item.precoNegociado <
                       item.precoTabela *
                         (1 - dados.configuracaoComercial.pisoNegociacaoPercentual / 100)
+                    // dados exclusivos do gestor: custo unitário e margem bruta da linha
+                    const custoUnit = admin
+                      ? (banco.produtos.find((p) => p.codigo === item.codigo)?.custo ?? 0)
+                      : 0
+                    const comissaoLinha = admin
+                      ? (comissaoRascunho?.linhas.find((l) => l.codigo === item.codigo)?.valor ?? 0)
+                      : 0
+                    const margemBruta =
+                      admin && item.total > 0
+                        ? ((item.total - custoUnit * item.quantidade - comissaoLinha) /
+                            item.total) *
+                          100
+                        : 0
                     return (
                       <tr
                         key={item.codigo}
@@ -537,6 +573,16 @@ export default function DocumentFormPage({
                         <td className="px-3 py-3 text-right font-bold tabular">
                           {moeda(item.total)}
                         </td>
+                        {admin && (
+                          <>
+                            <td className="px-3 py-3 text-right tabular">{moeda(custoUnit)}</td>
+                            <td
+                              className={`px-3 py-3 text-right tabular ${margemBruta < 0 ? 'font-bold text-red-600' : ''}`}
+                            >
+                              {percentual(margemBruta)}
+                            </td>
+                          </>
+                        )}
                         <td className="px-2">
                           <button
                             onClick={() =>
@@ -679,7 +725,7 @@ export default function DocumentFormPage({
             </button>
             <p className="mt-3 text-center text-[11px] leading-4 text-slate-400">
               {admin
-                ? 'Ao salvar, o pedido continua aguardando aprovação.'
+                ? 'Ao salvar, o documento continua aguardando aprovação.'
                 : 'A emissão registra a notificação e prepara um e-mail para o gestor.'}
             </p>
           </section>
