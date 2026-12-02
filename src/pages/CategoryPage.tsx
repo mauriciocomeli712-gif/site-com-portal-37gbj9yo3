@@ -143,9 +143,12 @@ export default function CategoryPage() {
               Catálogo institucional
             </p>
             <h1 className="mt-1 text-3xl font-bold text-brand">{filhoNome ?? grupoNome}</h1>
+            {/* contagem em <span> próprio: filhos estáveis do <p> (o tradutor
+                automático do navegador reescreve nós de texto soltos e o React
+                quebra ao atualizá-los) */}
             <p className="mt-2 text-sm text-slate-500">
-              {filtrados.length}{' '}
-              {filtrados.length === 1 ? 'produto encontrado' : 'produtos encontrados'}
+              <span>{filtrados.length}</span>{' '}
+              <span>{filtrados.length === 1 ? 'produto encontrado' : 'produtos encontrados'}</span>
             </p>
           </div>
         </div>

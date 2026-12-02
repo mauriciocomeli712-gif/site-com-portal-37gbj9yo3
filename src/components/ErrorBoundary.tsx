@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react'
 
 interface Props {
   children: ReactNode
@@ -6,23 +6,34 @@ interface Props {
 
 interface State {
   erro: Error | null
+  /** Incrementado a cada "Tentar novamente": força re-mount limpo da árvore. */
+  tentativa: number
 }
 
 /**
  * ErrorBoundary global: qualquer exceção durante a renderização mostra uma
  * mensagem amigável (com o erro para depuração) em vez de tela em branco.
- * O botão "Recarregar" remonta a árvore; "Início" volta para a home pública.
+ *
+ * "Tentar novamente" limpa o erro E remonta a árvore com uma key nova
+ * (remountTentativa): o React descarta todo o DOM corrompido — inclusive por
+ * mutação externa, como extensões de tradução automática que inserem nós por
+ * fora — e recria tudo do zero.
  */
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { erro: null }
+  state: State = { erro: null, tentativa: 0 }
 
-  static getDerivedStateFromError(erro: Error): State {
+  static getDerivedStateFromError(erro: Error): Partial<State> {
     return { erro }
   }
 
   componentDidCatch(erro: Error, info: ErrorInfo) {
     // diagnóstico no console: stack do erro e árvore de componentes
     console.error('Erro de renderização capturado pelo ErrorBoundary:', erro, info)
+  }
+
+  /** Remonta a árvore inteira com key nova (recupera de DOM corrompido). */
+  remontarTentativa() {
+    this.setState((estado) => ({ erro: null, tentativa: estado.tentativa + 1 }))
   }
 
   render() {
@@ -43,7 +54,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={() => this.setState({ erro: null })}
+              onClick={() => this.remontarTentativa()}
               className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-700"
             >
               Tentar novamente
@@ -58,6 +69,8 @@ export class ErrorBoundary extends Component<Props, State> {
         </div>
       )
     }
-    return this.props.children
+    // Fragment com key: ao mudar a key o React desmonta a subárvore inteira e
+    // monta uma nova — recupera de DOM corrompido por mutação externa
+    return <Fragment key={this.state.tentativa}>{this.props.children}</Fragment>
   }
 }

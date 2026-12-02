@@ -278,9 +278,15 @@ export function PublicLayout() {
             </div>
           </div>
           <div className="border-t border-white/10 px-4 py-4 text-center text-xs text-slate-400">
-            © {new Date().getFullYear()} {configuracoes.nomeFantasia}. Todos os direitos reservados.{' '}
-            <span className="mx-2">·</span> <ShieldCheck className="inline h-4 w-4" /> Portal com
-            persistência local protegida por perfil.
+            {/* linhas em <span> próprios: nós de texto soltos adjacentes a
+                renderização condicional quebram quando o tradutor automático
+                do navegador reescreve o texto por fora do React */}
+            <span>
+              © {new Date().getFullYear()} {configuracoes.nomeFantasia}. Todos os direitos
+              reservados.
+            </span>{' '}
+            <span className="mx-2">·</span> <ShieldCheck className="inline h-4 w-4" />{' '}
+            <span>Portal com persistência local protegida por perfil.</span>
           </div>
         </footer>
       )}
