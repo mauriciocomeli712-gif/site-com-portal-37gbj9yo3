@@ -45,6 +45,61 @@ export const faixaDoItem = (
 export const tetoDescontoDoItem = (tabela: TabelaPreco | undefined, totalLinha: number): number =>
   faixaDoItem(tabela, totalLinha)?.descontoMaximo ?? Infinity
 
+const numSeguro = (valor: unknown, padrao = 0): number =>
+  typeof valor === 'number' && Number.isFinite(valor) ? valor : padrao
+
+export interface ViolacaoTeto {
+  indice: number
+  codigo: string
+  descricao: string
+  desconto: number
+  teto: number
+  tabelaNome: string
+  /** Mensagem pronta para exibição ("Item 2 — PARAFUSO X: desconto 12%…"). */
+  mensagem: string
+}
+
+/**
+ * Itens com desconto acima do teto da faixa da SUA tabela — nunca lança:
+ * item sem tabela usa o fallback do documento, desconto nulo/ausente = 0,
+ * faixa inexistente = sem teto (não viola) e qualquer leitura problemática
+ * apenas ignora o item em vez de derrubar a app na hora de salvar.
+ */
+export const violacoesTetoDesconto = (
+  itens: ItemDocumento[] | undefined,
+  tabelas: TabelaPreco[],
+  tabelaFallback: string,
+): ViolacaoTeto[] => {
+  const violacoes: ViolacaoTeto[] = []
+  if (!Array.isArray(itens)) return violacoes
+  itens.forEach((item, indice) => {
+    try {
+      const codigo = item?.codigo ?? '(sem código)'
+      const descricao = item?.descricao ?? ''
+      const desconto = numSeguro(item?.descontoItem)
+      if (desconto <= 0) return
+      const tabelaId = tabelaDoItem(item ?? { tabela: undefined }, tabelaFallback)
+      const tabela = tabelas.find((t) => t.id === tabelaId)
+      const totalLinha = numSeguro(item?.precoTabela) * numSeguro(item?.quantidade)
+      const teto = tetoDescontoDoItem(tabela, totalLinha)
+      if (!Number.isFinite(teto) || desconto <= teto) return
+      const nomeTabela = tabela?.nome ?? tabelaId
+      violacoes.push({
+        indice: indice + 1,
+        codigo,
+        descricao,
+        desconto,
+        teto,
+        tabelaNome: nomeTabela,
+        mensagem: `Item ${indice + 1} — ${codigo}${descricao ? ` (${descricao})` : ''}: desconto ${desconto.toFixed(2)}% acima do teto de ${teto.toFixed(2)}% (${nomeTabela}).`,
+      })
+    } catch {
+      // validação defensiva: um item malformado nunca derruba o salvamento
+    }
+  })
+  return violacoes
+}
+
 /**
  * Número de exibição da tabela (1, 2, 3…): extraído do nome do registro
  * ("Tabela 3 — mínimo…"); sem número no nome, usa a posição na lista ordenada.

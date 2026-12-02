@@ -11,8 +11,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { moeda, normaliza, percentual } from '@/lib/format'
 import { orcamentoEditavel } from '@/lib/edicao'
 import { comissaoDoDocumento } from '@/lib/comissao'
-import { tetoDescontoDoItem } from '@/lib/tabelaItem'
-import { produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
+import { violacoesTetoDesconto } from '@/lib/tabelaItem'
+import { mensagemErro, produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { ItemDocumento, TipoDocumento } from '@/types'
 
 export default function DocumentFormPage({
@@ -55,7 +55,24 @@ export default function DocumentFormPage({
     setClienteId(emEdicao!.clienteId)
     setTabela(emEdicao!.tabelaPrecoId ?? emEdicao!.tabelaPreco)
     setCondicaoId(emEdicao!.condicaoPagamentoId || dados.condicoes[0]?.id || '')
-    setItens(emEdicao!.itens.map((item) => ({ ...item })))
+    // itens vindos do PocketBase podem vir malformados (legado/parcial):
+    // normaliza ANTES de renderizar/editar para nunca estourar a tela
+    setItens(
+      (emEdicao!.itens ?? [])
+        .filter((item): item is ItemDocumento => !!item && typeof item === 'object')
+        .map((item) => ({
+          ...item,
+          quantidade: Number(item.quantidade) || 0,
+          precoTabela: Number(item.precoTabela) || 0,
+          precoNegociado: Number(item.precoNegociado) || 0,
+          descontoItem: Number.isFinite(Number(item.descontoItem))
+            ? Number(item.descontoItem)
+            : item.precoTabela > 0
+              ? Math.max(0, (1 - item.precoNegociado / item.precoTabela) * 100)
+              : 0,
+          total: Number(item.total) || 0,
+        })),
+    )
     setDescontoGeral(emEdicao!.descontoGeral)
     setAcrescimoGeral(emEdicao!.acrescimoGeral)
     setObservacoes(emEdicao!.observacoes)
@@ -131,13 +148,6 @@ export default function DocumentFormPage({
   // os itens já presentes mantêm a tabela escolhida em cada linha
   const trocarTabela = (nova: string) => setTabela(nova)
 
-  // teto de negociação do item: faixa da TABELA DA LINHA avaliada no total da linha
-  const tetoDoItem = (item: ItemDocumento): number =>
-    tetoDescontoDoItem(
-      banco.tabelas.find((t) => t.id === (item.tabela || tabelaPadraoId)),
-      item.precoTabela * item.quantidade,
-    )
-
   // seletor da linha: cada item pode usar sua própria tabela
   const trocarTabelaItem = (codigo: string, nova: string) =>
     setItens((atuais) =>
@@ -172,51 +182,57 @@ export default function DocumentFormPage({
   // visão do gestor: comissão por linha do rascunho atual — base da margem bruta (somente admin)
   const comissaoRascunho = useMemo(() => {
     if (!admin || !emEdicao) return undefined
-    return comissaoDoDocumento(
-      { ...emEdicao, itens },
-      banco.produtos,
-      banco.vendedores,
-      banco.politicas,
-      banco.tabelas,
-      banco.gruposFilhos,
-    )
+    try {
+      return comissaoDoDocumento(
+        { ...emEdicao, itens },
+        banco.produtos,
+        banco.vendedores,
+        banco.politicas,
+        banco.tabelas,
+        banco.gruposFilhos,
+      )
+    } catch {
+      // cálculo defensivo: falha aqui nunca pode derrubar a tela inteira
+      return undefined
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [admin, emEdicao, itens])
 
   const salvar = async () => {
     setErro('')
     setMensagem('')
-    if (editando && (!emEdicao || !editavel))
-      return setErro(
-        'Este documento não pode mais ser editado (não é orçamento aberto ou já virou pedido).',
-      )
-    if (!clienteId) return setErro('Selecione um cliente da sua carteira.')
-    if (!itens.length) return setErro('Adicione ao menos um produto ao documento.')
-    if (!condicaoId) return setErro('Selecione a condição de pagamento.')
-    if ((abaixoPiso.length > 0 || bonificacao) && justificativa.trim().length < 10)
-      return setErro(
-        bonificacao
-          ? 'A justificativa da bonificação é obrigatória e deve ser detalhada.'
-          : 'O preço está abaixo do piso. Informe uma justificativa com pelo menos 10 caracteres.',
-      )
-    if (bonificacao && valorBonificado > dados.configuracaoComercial.limiteBonificacao)
-      return setErro(
-        `O valor bonificado ${moeda(valorBonificado)} ultrapassa o limite de ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`,
-      )
-    if (!bonificacao) {
-      const acimaDoTeto = itens.filter((item) => item.descontoItem > tetoDoItem(item))
-      if (acimaDoTeto.length)
-        return setErro(
-          acimaDoTeto
-            .map((item) => {
-              const teto = tetoDoItem(item)
-              return `${item.codigo} (${item.descricao}): desconto de ${item.descontoItem.toFixed(2)}% acima do teto de ${teto.toFixed(2)}% da faixa da tabela.`
-            })
-            .join(' ') + ' Ajuste o preço negociado ou escolha uma faixa com teto maior.',
-        )
-    }
-    setSalvando(true)
+    // TODAS as validações e a gravação vivem no MESMO try/catch: uma exceção em
+    // qualquer caminho (criar, edição do gestor, reenvio do vendedor — pedido ou
+    // orçamento) vira mensagem amigável no formulário, nunca tela de erro.
     try {
+      if (editando && (!emEdicao || !editavel))
+        throw new Error(
+          'Este documento não pode mais ser editado (não é orçamento aberto ou já virou pedido).',
+        )
+      if (!clienteId) throw new Error('Selecione um cliente da sua carteira.')
+      if (!itens.length) throw new Error('Adicione ao menos um produto ao documento.')
+      if (!condicaoId) throw new Error('Selecione a condição de pagamento.')
+      if ((abaixoPiso.length > 0 || bonificacao) && justificativa.trim().length < 10)
+        throw new Error(
+          bonificacao
+            ? 'A justificativa da bonificação é obrigatória e deve ser detalhada.'
+            : 'O preço está abaixo do piso. Informe uma justificativa com pelo menos 10 caracteres.',
+        )
+      if (bonificacao && valorBonificado > dados.configuracaoComercial.limiteBonificacao)
+        throw new Error(
+          `O valor bonificado ${moeda(valorBonificado)} ultrapassa o limite de ${moeda(dados.configuracaoComercial.limiteBonificacao)}.`,
+        )
+      if (!bonificacao) {
+        // validação do teto: nunca lança — devolve a lista de violações com
+        // mensagem pronta (item, desconto, teto e tabela); salvar só segue sem violações
+        const violacoes = violacoesTetoDesconto(itens, banco.tabelas, tabelaPadraoId)
+        if (violacoes.length)
+          throw new Error(
+            violacoes.map((v) => v.mensagem).join(' ') +
+              ' Ajuste o preço negociado ou escolha uma faixa com teto maior.',
+          )
+      }
+      setSalvando(true)
       // campos compartilhados entre criação e edição (mesmas validações: piso,
       // teto por faixa da tabela da linha, múltiplo de venda)
       const campos = {
