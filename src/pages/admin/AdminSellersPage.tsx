@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { KeyRound, Pencil, Plus, Save, ToggleLeft, ToggleRight } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { hashSenha, id, mascaraTelefone } from '@/lib/format'
-import { useSolar } from '@/store/SolarStore'
+import { garantirAuthPb } from '@/lib/pocketbase/auth'
+import { mensagemErro, useSolar } from '@/store/SolarStore'
 import type { Vendedor } from '@/types'
 
 const vazio: Vendedor = {
@@ -20,30 +21,53 @@ const vazio: Vendedor = {
 export default function AdminSellersPage() {
   const { banco, atualizarBanco } = useSolar()
   const [edicao, setEdicao] = useState<Vendedor | null>(null)
+  const [falha, setFalha] = useState<string | null>(null)
   const novo = () => setEdicao({ ...vazio, id: id('v'), senhaHash: hashSenha('Vendas@2025') })
-  const salvar = () => {
+  const salvar = async () => {
     if (!edicao?.nome || !edicao.usuario || !edicao.email || !edicao.politicaComissaoId)
       return alert('Preencha nome, usuário, e-mail e política.')
-    atualizarBanco((r) => {
-      const i = r.vendedores.findIndex((v) => v.id === edicao.id)
-      if (i >= 0) r.vendedores[i] = edicao
-      else r.vendedores.push(edicao)
-    })
-    setEdicao(null)
+    try {
+      // toda gravação exige sessão PocketBase (regras @request.auth.id != '')
+      await garantirAuthPb()
+      await atualizarBanco((r) => {
+        const i = r.vendedores.findIndex((v) => v.id === edicao.id)
+        if (i >= 0) r.vendedores[i] = edicao
+        else r.vendedores.push(edicao)
+      })
+      setEdicao(null)
+      setFalha(null)
+    } catch (e) {
+      // falha visível: o usuário não pode achar que gravou (F5 mostraria o contrário)
+      setFalha(`Falha ao salvar o vendedor ${edicao.usuario}: ${mensagemErro(e)}`)
+    }
   }
-  const reset = (v: Vendedor) => {
+  const reset = async (v: Vendedor) => {
     const senha = window.prompt(`Nova senha para ${v.nome}:`, `Vendas@2025`)
     if (!senha) return
-    atualizarBanco((r) => {
-      r.vendedores.find((x) => x.id === v.id)!.senhaHash = hashSenha(senha)
-    })
-    alert('Senha redefinida e armazenada com hash.')
+    try {
+      await garantirAuthPb()
+      await atualizarBanco((r) => {
+        const alvo = r.vendedores.find((x) => x.id === v.id)
+        if (alvo) alvo.senhaHash = hashSenha(senha)
+      })
+      setFalha(null)
+      alert('Senha redefinida e armazenada com hash.')
+    } catch (e) {
+      setFalha(`Falha ao redefinir a senha de ${v.usuario}: ${mensagemErro(e)}`)
+    }
   }
-  const alternar = (v: Vendedor) => {
+  const alternar = async (v: Vendedor) => {
     if (!window.confirm(`${v.ativo ? 'Desativar' : 'Ativar'} ${v.nome}?`)) return
-    atualizarBanco((r) => {
-      r.vendedores.find((x) => x.id === v.id)!.ativo = !v.ativo
-    })
+    try {
+      await garantirAuthPb()
+      await atualizarBanco((r) => {
+        const alvo = r.vendedores.find((x) => x.id === v.id)
+        if (alvo) alvo.ativo = !v.ativo
+      })
+      setFalha(null)
+    } catch (e) {
+      setFalha(`Falha ao alterar a situação de ${v.usuario}: ${mensagemErro(e)}`)
+    }
   }
   return (
     <AdminPage
@@ -108,6 +132,14 @@ export default function AdminSellersPage() {
           </article>
         ))}
       </div>
+      {falha && !edicao && (
+        <div
+          role="alert"
+          className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+        >
+          {falha}
+        </div>
+      )}
       {edicao && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4">
           <div className="w-full max-w-lg rounded-lg bg-white p-6">
@@ -198,13 +230,21 @@ export default function AdminSellersPage() {
                 Cancelar
               </button>
               <button
-                onClick={salvar}
+                onClick={() => void salvar()}
                 className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2 font-bold"
               >
                 <Save className="h-4 w-4" />
                 Salvar
               </button>
             </div>
+            {falha && (
+              <div
+                role="alert"
+                className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+              >
+                {falha}
+              </div>
+            )}
           </div>
         </div>
       )}

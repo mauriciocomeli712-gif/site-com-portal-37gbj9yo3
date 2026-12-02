@@ -74,6 +74,12 @@ const payloadDe = (colecao: NomeColecao, item: Registro): Registro => {
   // 400 "Failed to create record." com qualquer outro formato. O id real é
   // adotado no rascunho depois, a partir da resposta do create (sincronizar).
   delete copia.id
+  // `usuario` é obrigatório na coleção vendedores — o create/update precisa
+  // levar o login do vendedor (o login da store casa com ele).
+  // Campos file nativos: não são gravados pelo payload de texto (a logo vai
+  // pelo salvarLogo e a imagem do grupo pelo salvarImagemGrupo). Sem isso o
+  // create devolve 400 "Failed to create record." e a gravação inteira falha.
+  if (colecao === 'gruposFilhos') delete copia.imagem
   if (colecao === 'documentos') {
     copia.itens = jsonTexto(item.itens) ?? '[]'
     copia.comissaoSnapshot = jsonTexto(item.comissaoSnapshot)
@@ -398,7 +404,8 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         const payload = JSON.stringify(payloadDe(colecao, item))
         presentes.add(id)
         if (!id || !conhecidos.has(id)) {
-          // registro novo: cria no PocketBase e adota o id real no rascunho
+          // registro novo: cria no PocketBase e adota o id real no rascunho;
+          // o payload usa só os campos de texto (id local e campos file de fora)
           const criado = await pb.collection(colecao).create(payloadDe(colecao, item))
           item.id = criado.id
           conhecidos.add(criado.id)
