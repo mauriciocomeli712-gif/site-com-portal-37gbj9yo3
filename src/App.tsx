@@ -50,6 +50,8 @@ export default function App() {
                 path="vendedor/orcamentos/:documentoId/editar"
                 element={<DocumentFormPage />}
               />
+              {/* pedidos do vendedor em edição (reenvio após devolução) */}
+              <Route path="vendedor/pedidos/:documentoId/editar" element={<DocumentFormPage />} />
               <Route
                 path="vendedor/bonificacoes/nova"
                 element={<DocumentFormPage tipo="bonificacao" />}
@@ -73,6 +75,11 @@ export default function App() {
               <Route path="admin/documentos/:documentoId" element={<DocumentDetailPage admin />} />
               <Route
                 path="admin/documentos/:documentoId/editar"
+                element={<DocumentFormPage admin />}
+              />
+              {/* pedido aguardando aprovação: gestor edita antes de aprovar */}
+              <Route
+                path="admin/pedidos/:documentoId/editar"
                 element={<DocumentFormPage admin />}
               />
               <Route path="admin/notificacoes" element={<AdminNotificationsPage />} />

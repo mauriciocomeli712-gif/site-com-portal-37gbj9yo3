@@ -220,13 +220,20 @@ export default function DocumentFormPage({
       }
       if (editando) {
         // grava no MESMO registro: número, data de emissão e histórico preservados
+        // gestor edita antes de aprovar: status NÃO muda (segue aguardando_aprovacao);
+        // vendedor reenvia pedido devolvido: volta para a fila de aprovação
+        const statusFinal =
+          admin || emEdicao!.tipo !== 'pedido' ? emEdicao!.status : 'aguardando_aprovacao'
         await (admin ? solar : dados).editarDocumento(documentoId!, {
           ...campos,
-          status: emEdicao!.status,
+          status: statusFinal,
         })
         navigate(`${admin ? '/admin' : '/vendedor'}/documentos/${documentoId}`, {
           state: {
-            sucesso: `${emEdicao!.numero} atualizado com sucesso. O pedido continua aguardando sua aprovação.`,
+            sucesso:
+              admin || emEdicao!.tipo !== 'pedido'
+                ? `${emEdicao!.numero} atualizado com sucesso. O pedido continua aguardando sua aprovação.`
+                : `${emEdicao!.numero} reenviado. O pedido voltou para a aprovação do gestor.`,
           },
         })
         return
@@ -277,7 +284,9 @@ export default function DocumentFormPage({
             {admin
               ? `Ajustar pedido ${emEdicao!.numero}`
               : editando
-                ? `Editar orçamento ${emEdicao!.numero}`
+                ? emEdicao!.tipo === 'pedido'
+                  ? `Editar pedido ${emEdicao!.numero}`
+                  : `Editar orçamento ${emEdicao!.numero}`
                 : bonificacao
                   ? 'Nova bonificação'
                   : 'Novo orçamento'}
