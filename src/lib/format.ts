@@ -47,7 +47,7 @@ export const mascaraCep = (valor: string) =>
     .replace(/(\d{5})(\d)/, '$1-$2')
 
 export const slug = (valor: string) =>
-  valor
+  (valor ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -55,7 +55,7 @@ export const slug = (valor: string) =>
     .replace(/(^-|-$)/g, '')
 
 export const normaliza = (valor: string) =>
-  valor
+  (valor ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
