@@ -82,6 +82,11 @@ export default function App() {
                 path="admin/pedidos/:documentoId/editar"
                 element={<DocumentFormPage admin />}
               />
+              {/* orçamento aguardando aprovação: gestor edita antes de aprovar */}
+              <Route
+                path="admin/orcamentos/:documentoId/editar"
+                element={<DocumentFormPage admin />}
+              />
               <Route path="admin/notificacoes" element={<AdminNotificationsPage />} />
               <Route path="admin/configuracoes" element={<AdminSettingsPage />} />
               <Route path="admin/backup" element={<AdminBackupPage />} />

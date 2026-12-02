@@ -151,7 +151,7 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           )}
           {admin && documento.status === 'aguardando_aprovacao' && (
             <Link
-              to={`/admin/pedidos/${documento.id}/editar`}
+              to={`/admin/${documento.tipo === 'pedido' ? 'pedidos' : 'orcamentos'}/${documento.id}/editar`}
               className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
             >
               <Pencil className="h-4 w-4" />
@@ -212,7 +212,8 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
       {!admin && documento.status === 'aguardando_aprovacao' && (
         <div className="no-print mb-5 flex items-center gap-2 rounded-lg border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
           <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
-          Aguardando aprovação do gestor — este pedido não pode ser editado até a decisão.
+          Aguardando aprovação do gestor — este{' '}
+          {documento.tipo === 'pedido' ? 'pedido' : 'orçamento'} não pode ser editado até a decisão.
         </div>
       )}
       {!admin && documento.status === 'devolvido' && documento.mensagemGestor && (
@@ -220,7 +221,8 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
           <div className="flex items-center gap-2">
             <ThumbsDown className="h-5 w-5 text-red-600" />
             <span className="font-bold text-red-700">
-              Pedido devolvido pelo gestor — veja o que ajustar
+              {documento.tipo === 'pedido' ? 'Pedido' : 'Orçamento'} devolvido pelo gestor — veja o
+              que ajustar
             </span>
           </div>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-red-800">
