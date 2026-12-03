@@ -54,6 +54,26 @@ const chaveImport = (codigo: string): string => {
 const escaparFiltro = (valor: string) => valor.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
 /**
+ * Planilha modelo: cabeçalhos minúsculos (o leitor já casa "codigo" e "custo")
+ * + 3 linhas de exemplo com custo no formato brasileiro. BOM UTF-8 para o
+ * Excel abrir acentos corretamente; ponto-e-vírgula, que o Excel BR entende.
+ */
+const MODELO_CSV = ['codigo;custo', '12345;45,90', '67890;1234,50', '24680;89,99'].join('\n')
+
+/** Gera o CSV modelo no navegador (Blob + link de download), sem backend. */
+const baixarModelo = () => {
+  const blob = new Blob([`\uFEFF${MODELO_CSV}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'modelo-custos.csv'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+/**
  * Aceita "1234,56", "1234.56" e milhar brasileiro "1.234,56" / "1.234".
  * Com os dois separadores, o último é o decimal; só pontos em grupos de 3
  * dígitos é milhar ("1.234" = 1234); caso contrário o ponto é decimal.
@@ -304,6 +324,20 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
               pelo código do produto e <strong>somente o custo</strong> é alterado — nada é criado.
               Cabeçalhos aceitos: codigo/código/code e custo/preço de custo/cost; sem cabeçalho, 1ª
               coluna = código, 2ª = custo.
+            </p>
+            <p className="mt-2 text-sm">
+              <button
+                type="button"
+                onClick={baixarModelo}
+                className="inline-flex items-center gap-1 rounded font-medium text-accent underline underline-offset-2 hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                Baixar planilha modelo
+              </button>
+              <span className="text-slate-500">
+                {' '}
+                — baixe, apague os exemplos e cole seus dados.
+              </span>
             </p>
             {etapa === 'arquivo' && (
               <form
