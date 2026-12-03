@@ -60,6 +60,52 @@ export const normaliza = (valor: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
 
+/**
+ * Chave de comparação para filtros (marca, grupo): trim + espaços internos
+ * colapsados + normaliza. " TEK BOND " e "Tek  Bond" caem na MESMA chave,
+ * mas marcas genuinamente diferentes ("TEKBOND" × "TEK BOND") continuam
+ * distintas — a comparação por chave nunca casa marca parecida errada.
+ */
+export const chaveFiltro = (valor: string) =>
+  (valor ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
+/**
+ * Deriva opções de filtro de valores crus (ex. marca de cada produto):
+ * agrupa variantes pela chaveFiltro e elege como rótulo a grafia mais
+ * frequente (empate: a menor, depois a primeira vista). Valor vazio/só
+ * espaços nunca gera opção.
+ */
+export const agrupaOpcoes = (
+  valores: Array<string | undefined>,
+): Array<{ chave: string; rotulo: string; total: number }> => {
+  const grupos = new Map<string, { rotulos: Map<string, number>; total: number }>()
+  for (const valor of valores) {
+    const bruto = (valor ?? '').trim().replace(/\s+/g, ' ')
+    if (!bruto) continue
+    const chave = chaveFiltro(bruto)
+    const grupo = grupos.get(chave) ?? { rotulos: new Map<string, number>(), total: 0 }
+    grupo.rotulos.set(bruto, (grupo.rotulos.get(bruto) ?? 0) + 1)
+    grupo.total += 1
+    grupos.set(chave, grupo)
+  }
+  return Array.from(grupos.entries()).map(([chave, grupo]) => {
+    let rotulo = ''
+    let melhorTotal = 0
+    for (const [texto, total] of grupo.rotulos) {
+      if (total > melhorTotal || (total === melhorTotal && texto.length < rotulo.length)) {
+        rotulo = texto
+        melhorTotal = total
+      }
+    }
+    return { chave, rotulo, total: grupo.total }
+  })
+}
+
 export const id = (prefixo: string) =>
   `${prefixo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 

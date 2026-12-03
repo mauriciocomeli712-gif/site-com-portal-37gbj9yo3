@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Filter, MessageCircle, Search, SlidersHorizontal, X } from 'lucide-react'
 import { ProductCard } from '@/components/ProductCard'
-import { normaliza, slug } from '@/lib/format'
+import { agrupaOpcoes, chaveFiltro, normaliza, slug } from '@/lib/format'
 import { linkWhatsapp, useSolar } from '@/store/SolarStore'
 
 export default function CategoryPage() {
@@ -35,17 +35,28 @@ export default function CategoryPage() {
       (grupoPai === 'todos' || slug(produto.grupoPai) === grupoPai) &&
       (!grupoFilho || slug(produto.grupoFilho) === grupoFilho),
   )
-  const opcoesMarcas = Array.from(new Set(base.map((produto) => produto.marca))).sort()
-  const opcoesFilhos = Array.from(new Set(base.map((produto) => produto.grupoFilho))).sort()
+  // marca: variantes com espaço/caixa diferente ("TEK BOND" × "Tek  Bond")
+  // agrupam em UMA opção; o filtro compara pela MESMA chave, então marcar uma
+  // marca nunca puxa produto de marca parecida — apenas da grafia correspondente
+  const opcoesMarcas = agrupaOpcoes(base.map((produto) => produto.marca)).sort((a, b) =>
+    a.rotulo.localeCompare(b.rotulo),
+  )
+  const opcoesFilhos = Array.from(
+    new Set(base.map((produto) => produto.grupoFilho).map((valor) => (valor ?? '').trim())),
+  )
+    .filter(Boolean)
+    .sort()
 
   const filtrados = useMemo(() => {
     const termo = normaliza(busca)
+    const chavesMarcas = marcas.map((marca) => chaveFiltro(marca))
+    const chavesFilhos = filhos.map((filho) => chaveFiltro(filho))
     const lista = base.filter(
       (produto) =>
         (!termo ||
           normaliza(`${produto.codigo} ${produto.descricao} ${produto.marca}`).includes(termo)) &&
-        (!marcas.length || marcas.includes(produto.marca)) &&
-        (!filhos.length || filhos.includes(produto.grupoFilho)),
+        (!chavesMarcas.length || chavesMarcas.includes(chaveFiltro(produto.marca))) &&
+        (!chavesFilhos.length || chavesFilhos.includes(chaveFiltro(produto.grupoFilho))),
     )
     return lista.sort((a, b) =>
       ordem === 'za'
@@ -75,18 +86,16 @@ export default function CategoryPage() {
       <div>
         <h3 className="mb-3 text-sm font-bold text-brand">Marca</h3>
         <div className="max-h-56 space-y-2 overflow-auto">
-          {opcoesMarcas.map((marca) => (
-            <label key={marca} className="flex cursor-pointer items-center gap-2 text-sm">
+          {opcoesMarcas.map((opcao) => (
+            <label key={opcao.chave} className="flex cursor-pointer items-center gap-2 text-sm">
               <input
                 type="checkbox"
-                checked={marcas.includes(marca)}
-                onChange={() => alternar(marca, marcas, setMarcas)}
+                checked={marcas.includes(opcao.rotulo)}
+                onChange={() => alternar(opcao.rotulo, marcas, setMarcas)}
                 className="h-4 w-4 accent-[var(--brand-accent)]"
               />
-              {marca}
-              <span className="ml-auto text-xs text-slate-400">
-                {base.filter((item) => item.marca === marca).length}
-              </span>
+              {opcao.rotulo}
+              <span className="ml-auto text-xs text-slate-400">{opcao.total}</span>
             </label>
           ))}
         </div>

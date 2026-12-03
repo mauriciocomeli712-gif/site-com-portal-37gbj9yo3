@@ -14,7 +14,15 @@ import { AdminPage } from '@/components/AdminPage'
 import pb from '@/lib/pocketbase/client'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { listarTudo, mapearProduto } from '@/lib/pb-data'
-import { downloadTexto, escapaCsv, normaliza, paraNumeroCsv, parsearLinhaCsv } from '@/lib/format'
+import {
+  agrupaOpcoes,
+  chaveFiltro,
+  downloadTexto,
+  escapaCsv,
+  normaliza,
+  paraNumeroCsv,
+  parsearLinhaCsv,
+} from '@/lib/format'
 import { checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 import { useSolar } from '@/store/SolarStore'
@@ -125,12 +133,13 @@ export default function AdminProductsPage() {
   // ---- filtros combináveis (marca, grupo pai, grupo filho) ----
   // opções de marca: união dos produtos em memória com o resultado da busca
   // (a busca consulta todas as páginas do banco e pode revelar marcas que a
-  // cópia paginada da store ainda não traz); sem duplicar, ordenado
-  const marcas = Array.from(
-    new Set(
-      [...banco.produtos, ...(resultadoBusca ?? [])].map((item) => item.marca).filter(Boolean),
-    ),
-  ).sort((a, b) => a.localeCompare(b))
+  // cópia paginada da store ainda não traz); agrupadas por chave normalizada —
+  // variantes com espaço extra/caixa diferente viram UMA opção, e o filtro
+  // compara pela mesma chave, então selecionar uma marca nunca puxa outra
+  const opcoesMarcas = agrupaOpcoes(
+    [...banco.produtos, ...(resultadoBusca ?? [])].map((item) => item.marca),
+  ).sort((a, b) => a.rotulo.localeCompare(b.rotulo))
+  const marcas = opcoesMarcas.map((opcao) => opcao.rotulo)
   const paisFiltro = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai))).sort(
     (a, b) => a.localeCompare(b),
   )
@@ -149,14 +158,16 @@ export default function AdminProductsPage() {
     setFiltroPai('')
     setFiltroFilho('')
   }
-  // comparação null-safe via normaliza: campos do PocketBase podem chegar com
-  // espaços/caixa diferentes e os helpers de format.ts já são tolerantes
+  // comparação null-safe via chaveFiltro (trim + espaços colapsados + normaliza):
+  // o valor escolhido no select casa com a MESMA chave usada para derivar as
+  // opções — produto com marca " TEK BOND " aparece quando se escolhe
+  // "TEK BOND", e marca genuinamente diferente ("TEKBOND") NÃO aparece
   const aplicarFiltros = (lista: Produto[]) =>
     lista.filter(
       (item) =>
-        (!filtroMarca || normaliza(item.marca) === normaliza(filtroMarca)) &&
-        (!filtroPai || normaliza(item.grupoPai) === normaliza(filtroPai)) &&
-        (!filtroFilho || normaliza(item.grupoFilho) === normaliza(filtroFilho)),
+        (!filtroMarca || chaveFiltro(item.marca) === chaveFiltro(filtroMarca)) &&
+        (!filtroPai || chaveFiltro(item.grupoPai) === chaveFiltro(filtroPai)) &&
+        (!filtroFilho || chaveFiltro(item.grupoFilho) === chaveFiltro(filtroFilho)),
     )
   const produtosFiltrados = aplicarFiltros(produtos)
   const selecionarPai = (valor: string) => {
@@ -636,9 +647,9 @@ export default function AdminProductsPage() {
                 className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm sm:w-48"
               >
                 <option value="">Todas</option>
-                {marcas.map((marca) => (
-                  <option key={marca} value={marca}>
-                    {marca}
+                {opcoesMarcas.map((opcao) => (
+                  <option key={opcao.chave} value={opcao.rotulo}>
+                    {opcao.rotulo}
                   </option>
                 ))}
               </select>
