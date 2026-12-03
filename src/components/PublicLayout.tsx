@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { BarraCategorias } from '@/components/BarraCategorias'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, ChevronRight, Menu, Search, ShieldCheck, UserRound, X } from 'lucide-react'
 import { SolarLogo } from '@/components/SolarLogo'
@@ -104,17 +105,7 @@ export function PublicLayout() {
             >
               <Menu className="h-5 w-5" /> Departamentos <ChevronDown className="ml-auto h-4 w-4" />
             </button>
-            <div className="hidden min-w-0 items-center overflow-x-auto lg:flex">
-              {grupos.map((grupo) => (
-                <NavLink
-                  key={grupo.nome}
-                  to={`/categoria/${slug(grupo.nome)}`}
-                  className="whitespace-nowrap px-6 py-3.5 text-sm font-medium text-slate-200 hover:bg-white/10 hover:text-white"
-                >
-                  {grupo.nome}
-                </NavLink>
-              ))}
-            </div>
+            <BarraCategorias grupos={grupos} />
             <Link
               to="/solicitar-orcamento"
               className="ml-auto hidden whitespace-nowrap text-sm font-semibold text-white/90 hover:text-white sm:block"
@@ -130,7 +121,7 @@ export function PublicLayout() {
               className="fixed inset-0 top-[120px] z-40 bg-slate-950/40 lg:top-[148px]"
               onClick={() => setMenuAberto(false)}
             />
-            <div className="fixed bottom-0 left-0 top-0 z-50 w-full max-w-sm overflow-y-auto bg-white shadow-2xl sm:top-auto sm:bottom-auto sm:left-[max(1rem,calc((100vw-1480px)/2+2rem))] sm:w-[680px] sm:max-w-none sm:rounded-b-lg">
+            <div className="sem-scrollbar fixed bottom-0 left-0 top-0 z-50 w-full max-w-sm overflow-y-auto bg-white shadow-2xl sm:top-auto sm:bottom-auto sm:left-[max(1rem,calc((100vw-1480px)/2+2rem))] sm:w-[680px] sm:max-w-none sm:rounded-b-lg">
               <div className="flex items-center justify-between border-b p-4 sm:hidden">
                 <SolarLogo className="h-12" src={configuracoes.logo} />
                 <button onClick={() => setMenuAberto(false)} aria-label="Fechar">

@@ -102,6 +102,15 @@ textarea:focus-visible {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
 }
+/* esconde o scrollbar sem desativar a rolagem (mouse/trackpad/drag continuam
+   funcionando); usado na faixa de categorias e nos painéis do cabeçalho */
+.sem-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sem-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 .tabular {
   font-variant-numeric: tabular-nums;
 }
