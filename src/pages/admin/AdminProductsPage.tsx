@@ -3,6 +3,7 @@ import {
   Banknote,
   Download,
   FileSpreadsheet,
+  History,
   Pencil,
   Plus,
   Search,
@@ -15,8 +16,10 @@ import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import { downloadTexto, escapaCsv, normaliza, paraNumeroCsv, parsearLinhaCsv } from '@/lib/format'
 import { checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
+import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 import { useSolar } from '@/store/SolarStore'
 import ModalAtualizarCusto from './ModalAtualizarCusto'
+import ModalHistoricoCusto from './ModalHistoricoCusto'
 import ModalImportarCustos from './ModalImportarCustos'
 import type { Produto, Unidade } from '@/types'
 
@@ -56,6 +59,7 @@ export default function AdminProductsPage() {
   const [modal, setModal] = useState(false)
   const [produto, setProduto] = useState<Produto>(vazio)
   const [produtoCusto, setProdutoCusto] = useState<Produto | null>(null)
+  const [produtoHistorico, setProdutoHistorico] = useState<Produto | null>(null)
   const [modalCustos, setModalCustos] = useState(false)
   const [relatorio, setRelatorio] = useState<Relatorio | null>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
@@ -180,11 +184,21 @@ export default function AdminProductsPage() {
   }
   // atualização rápida de custo: grava SOMENTE o campo custo (payload de um
   // campo — nunca nome, código, preço, grupos ou ativo), fora do caminho de
-  // salvar produto completo para não acionar a checagem de código duplicado
+  // salvar produto completo para não acionar a checagem de código duplicado.
+  // Histórico: lê o custo ATUAL do banco antes do PATCH (nunca o estado da
+  // tela) e registra a alteração na coleção historicoCustos; se o custo do
+  // banco já for igual ao novo, o próprio registrador não grava nada.
   const salvarCusto = async (alvo: Produto, custo: number) => {
     // sessão PocketBase antes do PATCH (PATCH anônimo em registro existente devolve 404)
     await garantirAuthPb()
+    const anterior = await custoAtualDoProduto(alvo.id)
     await pb.collection('produtos').update(alvo.id, { custo })
+    try {
+      await registrarHistoricoCusto(alvo.id, alvo.codigo, anterior, custo)
+    } catch (erroHistorico) {
+      // o custo foi gravado; falha isolada no histórico não deve bloquear a tela
+      console.warn('Falha ao registrar histórico de custo:', erroHistorico)
+    }
     recarregar()
   }
   const excluir = async (codigo: string) => {
@@ -613,6 +627,13 @@ export default function AdminProductsPage() {
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
                       <button
+                        onClick={() => setProdutoHistorico(item)}
+                        aria-label={`Ver histórico de custo de ${item.codigo}`}
+                        className="rounded border p-2 text-brand"
+                      >
+                        <History className="h-4 w-4" />
+                      </button>
+                      <button
                         onClick={() => setProdutoCusto(item)}
                         aria-label={`Atualizar custo de ${item.codigo}`}
                         className="rounded border p-2 text-brand"
@@ -779,6 +800,12 @@ export default function AdminProductsPage() {
           produto={produtoCusto}
           onSalvar={salvarCusto}
           onFechar={() => setProdutoCusto(null)}
+        />
+      )}
+      {produtoHistorico && (
+        <ModalHistoricoCusto
+          produto={produtoHistorico}
+          onFechar={() => setProdutoHistorico(null)}
         />
       )}
       {modalCustos && (

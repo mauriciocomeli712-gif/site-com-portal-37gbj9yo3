@@ -1,10 +1,11 @@
 import { useId, useRef, useState } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { History, Loader2, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { moeda } from '@/lib/format'
 import type { Produto } from '@/types'
+import ModalHistoricoCusto from './ModalHistoricoCusto'
 
 interface ModalAtualizarCustoProps {
   produto: Produto
@@ -17,6 +18,8 @@ interface ModalAtualizarCustoProps {
  * Modal mínimo de atualização de custo: pede SOMENTE o novo custo e grava
  * apenas esse campo (a escrita em si fica em AdminProductsPage, que passa o
  * handler — assim o modal não conhece caminho de salvar produto completo).
+ * Inclui o botão "Ver histórico" (coleção historicoCustos), que abre o modal
+ * de histórico por cima deste.
  */
 export default function ModalAtualizarCusto({
   produto,
@@ -27,6 +30,7 @@ export default function ModalAtualizarCusto({
   const [valor, setValor] = useState('')
   const [mensagem, setMensagem] = useState('')
   const [salvando, setSalvando] = useState(false)
+  const [historicoAberto, setHistoricoAberto] = useState(false)
   const botaoFecharRef = useRef<HTMLButtonElement>(null)
   const aoFechar = () => {
     if (salvando) return
@@ -117,23 +121,39 @@ export default function ModalAtualizarCusto({
               </p>
             )}
           </div>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={aoFechar} disabled={salvando}>
-              Cancelar
+          <div className="mt-4 flex items-center justify-between gap-2">
+            {/* histórico daquele produto: data, custo anterior → custo novo */}
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setHistoricoAberto(true)}
+              disabled={salvando}
+              className="text-brand"
+            >
+              <History className="h-4 w-4" aria-hidden="true" />
+              Ver histórico
             </Button>
-            <Button type="submit" aria-disabled={salvando}>
-              {salvando ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  Salvando…
-                </>
-              ) : (
-                'Salvar custo'
-              )}
-            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={aoFechar} disabled={salvando}>
+                Cancelar
+              </Button>
+              <Button type="submit" aria-disabled={salvando}>
+                {salvando ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Salvando…
+                  </>
+                ) : (
+                  'Salvar custo'
+                )}
+              </Button>
+            </div>
           </div>
         </form>
       </div>
+      {historicoAberto && (
+        <ModalHistoricoCusto produto={produto} onFechar={() => setHistoricoAberto(false)} />
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T13:42:45.633Z",
+  "generatedAt": "2026-12-03T13:56:03.357Z",
   "collections": [
     {
       "name": "users",
@@ -1269,6 +1269,64 @@
         }
       ],
       "indexes": []
+    },
+    {
+      "name": "historicoCustos",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "produto",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "codigo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "custoAnterior",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custoNovo",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "dataAlteracao",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_historico_custos_produto ON historicoCustos (produto, created)"]
     }
   ]
 }

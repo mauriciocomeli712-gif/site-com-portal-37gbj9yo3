@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 
 /**
  * Gravação em massa de CUSTOS com tolerância a rate limit (429 do PocketBase).
@@ -6,6 +7,9 @@ import pb from '@/lib/pocketbase/client'
  * o banco recusa com "Too Many Requests", a MESMA linha é retentada com espera
  * exponencial (1s, 2s, 4s, 8s). Só vira falha depois de esgotar as tentativas.
  * Cada gravação é PATCH de campo único {custo} — nunca create, nunca outro campo.
+ * Junto com o PATCH, registra a alteração na coleção historicoCustos: o custo
+ * ANTERIOR é lido do banco no MESMO passo, antes do update (nunca do estado da
+ * tela); se o custo do banco já for igual ao novo, nada é gravado.
  */
 
 export interface CustoGravavel {
@@ -44,14 +48,20 @@ export const ehRateLimit = (erro: unknown): boolean => {
 const mensagemDoErro = (erro: unknown): string =>
   erro instanceof Error && erro.message ? erro.message : 'falha ao gravar'
 
-/** Uma linha: tenta gravar o custo, retentando com backoff apenas em 429. */
+/** Uma linha: tenta gravar o custo (e o histórico), retentando com backoff só em 429. */
 const gravarUm = async <T extends CustoGravavel>(
   item: T,
 ): Promise<{ ok: boolean; erro?: unknown }> => {
   let ultimo: unknown
   for (let tentativa = 1; tentativa <= TENTATIVAS_MAX; tentativa += 1) {
     try {
+      // leitura do custo anterior e do PATCH na MESMA iteração: se uma linha
+      // esgotar as tentativas com 429, NENHUM histórico dela é gravado
+      // (o banco continua com o custo antigo) — sem linhas "fantasma"
+      const anterior = await custoAtualDoProduto(item.idBanco)
+      if (anterior !== null && Math.abs(anterior - item.custo) < 0.005) return { ok: true }
       await pb.collection('produtos').update(item.idBanco, { custo: item.custo })
+      await registrarHistoricoCusto(item.idBanco, item.codigo, anterior, item.custo)
       return { ok: true }
     } catch (erro) {
       ultimo = erro
