@@ -508,9 +508,20 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         try {
           await pb.collection(colecao).delete(id)
         } catch (e) {
-          // registro já removido por outro usuário: só tira do índice local
           const status = (e as { status?: number }).status
           if (status !== 404) throw e
+          // 404 tem duas causas: registro já removido por outro usuário (ok,
+          // só tira do índice local) OU token válido só no formato — a sessão
+          // morreu entre o garantirAuthPb e o delete. Renova e tenta DE NOVO
+          // antes de aceitar o 404 como "já foi embora".
+          pb.authStore.clear()
+          await garantirAuthPb()
+          try {
+            await pb.collection(colecao).delete(id)
+          } catch (e2) {
+            const status2 = (e2 as { status?: number }).status
+            if (status2 !== 404) throw e2
+          }
         }
         conhecidos.delete(id)
         payloadsAnteriores.delete(id)

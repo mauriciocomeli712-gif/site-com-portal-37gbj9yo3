@@ -17,15 +17,26 @@ import pb from '@/lib/pocketbase/client'
 
 const CHAVE_TOKEN_PB = 'solar-pb-token'
 
-/** true se o token armazenado ainda é válido (expira em ~14 dias no PB). */
+/**
+ * true se o token armazenado ainda vale PARA O SERVIDOR. A validade local
+ * (pb.authStore.isValid) só confirma o FORMATO do token: um token expirado/
+ * invalidado no PocketBase passa na checagem local e a gravação seguinte sai
+ * anônima — PATCH/DELETE em registro existente devolve 404 ("The requested
+ * resource wasn't found"). Por isso o token salvo é revalidado com authRefresh;
+ * falhando, a sessão é descartada e o chamador reautentica.
+ */
 async function tokenValido(): Promise<boolean> {
   const salvo = localStorage.getItem(CHAVE_TOKEN_PB)
   if (!salvo) return false
   try {
     const { token, modelo } = JSON.parse(salvo) as { token: string; modelo: RecordModel | null }
     pb.authStore.save(token, modelo)
-    return pb.authStore.isValid
+    if (!pb.authStore.isValid) return false
+    await pb.collection('users').authRefresh()
+    return true
   } catch {
+    pb.authStore.clear()
+    localStorage.removeItem(CHAVE_TOKEN_PB)
     return false
   }
 }

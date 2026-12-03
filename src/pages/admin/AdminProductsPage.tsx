@@ -284,20 +284,30 @@ export default function AdminProductsPage() {
     }
     recarregar()
   }
-  const excluir = async (codigo: string) => {
-    if (!window.confirm(`Excluir definitivamente o produto ${codigo}?`)) return
-    const existente = banco.produtos.find((item) => item.codigo === codigo)
-    if (!existente) return
+  const excluir = async (alvo: Produto) => {
+    if (!window.confirm(`Excluir definitivamente o produto ${alvo.codigo}?`)) return
     try {
-      // sessão PocketBase antes do delete (PATCH/DELETE anônimo devolve 404)
+      // sessão PocketBase antes do delete (DELETE anônimo devolve 404) e, se o
+      // token morreu entre a checagem e a chamada, renova e tenta DE NOVO —
+      // "The requested resource wasn't found" em registro existente é 99% sessão
       await garantirAuthPb()
-      await pb.collection('produtos').delete(existente.id)
+      try {
+        await pb.collection('produtos').delete(alvo.id)
+      } catch (primeiro) {
+        const status = (primeiro as { status?: number }).status
+        if (status !== 404) throw primeiro
+        // 404 em registro que a tela acabou de listar pode ser token válido só
+        // no formato: força reautenticação e repete a exclusão do MESMO id
+        pb.authStore.clear()
+        await garantirAuthPb()
+        await pb.collection('produtos').delete(alvo.id)
+      }
       recarregar()
     } catch (erro) {
       alert(
-        `Falha ao excluir o produto ${codigo}: ${
+        `Falha ao excluir o produto ${alvo.codigo}: ${
           erro instanceof Error ? erro.message : 'erro desconhecido'
-        }`,
+        }. Se o erro persistir, recarregue a página (F5) e tente novamente.`,
       )
     }
   }
@@ -801,7 +811,7 @@ export default function AdminProductsPage() {
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
-                        onClick={() => excluir(item.codigo)}
+                        onClick={() => excluir(item)}
                         aria-label={`Excluir ${item.codigo}`}
                         className="rounded border p-2 text-red-600"
                       >

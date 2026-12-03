@@ -272,7 +272,13 @@ const AdminPriceTablesPage = () => {
                     <button
                       onClick={() => {
                         if (window.confirm(`Excluir a tabela ${tabela.nome}?`))
-                          excluirTabelaPreco(tabela.id).catch(() => undefined)
+                          excluirTabelaPreco(tabela.id).catch((erro) =>
+                            alert(
+                              `Falha ao excluir a tabela ${tabela.nome}: ${
+                                erro instanceof Error ? erro.message : 'erro desconhecido'
+                              }`,
+                            ),
+                          )
                       }}
                       className="rounded-lg p-2 text-red-600 hover:bg-red-50"
                       aria-label={`Excluir ${tabela.nome}`}
