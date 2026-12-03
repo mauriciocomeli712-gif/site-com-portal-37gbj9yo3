@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, X } from 'lucide-react'
-import pb from '@/lib/pocketbase/client'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import { normaliza } from '@/lib/format'
+import { gravarCustos } from '@/lib/custos-gravacao'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -37,7 +37,14 @@ interface Analise {
 interface RelatorioCusto extends Analise {
   atualizados: number
   errosGravacao: LinhaProblema[]
+  /** Linhas que ainda receberam 429 após as tentativas: candidatas a "Tentar novamente". */
+  reprocessar: LinhaEncontrada[]
   arquivo: string
+}
+
+interface Progresso {
+  feitos: number
+  total: number
 }
 
 interface ModalImportarCustosProps {
@@ -150,6 +157,7 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
   const [relatorio, setRelatorio] = useState<RelatorioCusto | null>(null)
   const [erro, setErro] = useState('')
   const [arquivoNome, setArquivoNome] = useState('')
+  const [progresso, setProgresso] = useState<Progresso>({ feitos: 0, total: 0 })
   const arquivoRef = useRef<HTMLInputElement>(null)
   const executandoRef = useRef(false)
 
@@ -250,39 +258,71 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
     setEtapa('confirmar')
   }
 
-  /** Executa: PATCH de campo único {custo} em lotes sequenciais, com sessão. */
+  /**
+   * Grava os custos em fila leve (2 por vez, pausa curta) com retentativa
+   * exponencial em 429; devolve o resultado já no formato do relatório.
+   */
+  const gravar = async (itens: LinhaEncontrada[]) => {
+    setProgresso({ feitos: 0, total: itens.length })
+    setEtapa('executando')
+    return gravarCustos(itens, (feitos, total) => setProgresso({ feitos, total }))
+  }
+
+  /** Executa: PATCH de campo único {custo} via fila, com sessão. */
   const executar = async () => {
     if (!analise || executandoRef.current || analise.encontradas.length === 0) return
     executandoRef.current = true
     setErro('')
-    setEtapa('executando')
-    let atualizados = 0
-    const errosGravacao: LinhaProblema[] = []
-    const tamanhoLote = 8
     try {
       // sessão PocketBase antes do PATCH (PATCH anônimo devolve 404)
       await garantirAuthPb()
-      for (let inicio = 0; inicio < analise.encontradas.length; inicio += tamanhoLote) {
-        const lote = analise.encontradas.slice(inicio, inicio + tamanhoLote)
-        const resultados = await Promise.allSettled(
-          lote.map((item) => pb.collection('produtos').update(item.idBanco, { custo: item.custo })),
-        )
-        resultados.forEach((resultado, posicao) => {
-          const item = lote[posicao]
-          if (resultado.status === 'fulfilled') atualizados += 1
-          else
-            errosGravacao.push({
-              linha: item.linha,
-              motivo: `${item.codigo} — ${resultado.reason instanceof Error ? resultado.reason.message : 'falha ao gravar'}`,
-            })
-        })
-      }
-      if (atualizados > 0) onImportado()
-      setRelatorio({ ...analise, atualizados, errosGravacao, arquivo: arquivoNome })
+      const resultado = await gravar(analise.encontradas)
+      if (resultado.atualizados.length > 0) onImportado()
+      setRelatorio({
+        ...analise,
+        atualizados: resultado.atualizados.length,
+        errosGravacao: resultado.falhas.map((f) => ({
+          linha: f.item.linha,
+          motivo: `${f.item.codigo} — ${f.motivo}`,
+        })),
+        reprocessar: resultado.falhas.filter((f) => f.limite).map((f) => f.item),
+        arquivo: arquivoNome,
+      })
       setEtapa('resultado')
     } catch (e) {
       setErro(`Falha na importação: ${e instanceof Error ? e.message : 'erro desconhecido'}`)
       setEtapa('confirmar')
+    } finally {
+      executandoRef.current = false
+    }
+  }
+
+  /** Reprocessa só as linhas que ainda receberam 429 após as tentativas. */
+  const tentarNovamente = async () => {
+    if (!relatorio || executandoRef.current || relatorio.reprocessar.length === 0) return
+    executandoRef.current = true
+    setErro('')
+    try {
+      await garantirAuthPb()
+      const reenviadas = new Set(relatorio.reprocessar.map((item) => item.linha))
+      const resultado = await gravar(relatorio.reprocessar)
+      if (resultado.atualizados.length > 0) onImportado()
+      setRelatorio({
+        ...relatorio,
+        atualizados: relatorio.atualizados + resultado.atualizados.length,
+        errosGravacao: [
+          ...relatorio.errosGravacao.filter((e) => !reenviadas.has(e.linha)),
+          ...resultado.falhas.map((f) => ({
+            linha: f.item.linha,
+            motivo: `${f.item.codigo} — ${f.motivo}`,
+          })),
+        ],
+        reprocessar: resultado.falhas.filter((f) => f.limite).map((f) => f.item),
+      })
+      setEtapa('resultado')
+    } catch (e) {
+      setErro(`Falha ao tentar novamente: ${e instanceof Error ? e.message : 'erro desconhecido'}`)
+      setEtapa('resultado')
     } finally {
       executandoRef.current = false
     }
@@ -457,7 +497,8 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
         {etapa === 'executando' && (
           <div className="mt-6 flex items-center gap-3 text-sm text-slate-600">
             <Loader2 className="h-5 w-5 animate-spin text-accent" aria-hidden="true" />
-            Gravando {analise?.encontradas.length ?? 0} custo(s) no banco…
+            Gravando custos no banco… {progresso.feitos} de {progresso.total}
+            (se o banco limitar as requisições, a linha é repetida automaticamente)
           </div>
         )}
 
@@ -513,6 +554,27 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
                   </p>
                 ))}
               </div>
+            )}
+            {relatorio.reprocessar.length > 0 && (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <p className="text-xs text-amber-800">
+                  {relatorio.reprocessar.length} linha(s) continuaram recusadas pelo banco por
+                  excesso de requisições. Aguarde alguns segundos e tente novamente só essas linhas.
+                </p>
+                <div className="mt-3 flex justify-end">
+                  <Button type="button" variant="outline" onClick={() => void tentarNovamente()}>
+                    Tentar novamente nas linhas que falharam
+                  </Button>
+                </div>
+              </div>
+            )}
+            {erro && (
+              <p
+                role="alert"
+                className="mt-3 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+              >
+                {erro}
+              </p>
             )}
             <p className="mt-4 flex items-center gap-2 text-xs text-slate-500">
               <CheckCircle2 className="h-4 w-4 text-green-600" aria-hidden="true" />

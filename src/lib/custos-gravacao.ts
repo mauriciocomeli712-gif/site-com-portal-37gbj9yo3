@@ -1,0 +1,103 @@
+import pb from '@/lib/pocketbase/client'
+
+/**
+ * Gravação em massa de CUSTOS com tolerância a rate limit (429 do PocketBase).
+ * Fila leve (poucas gravações concorrentes + pausa curta entre elas) e, quando
+ * o banco recusa com "Too Many Requests", a MESMA linha é retentada com espera
+ * exponencial (1s, 2s, 4s, 8s). Só vira falha depois de esgotar as tentativas.
+ * Cada gravação é PATCH de campo único {custo} — nunca create, nunca outro campo.
+ */
+
+export interface CustoGravavel {
+  linha: number
+  codigo: string
+  custo: number
+  idBanco: string
+}
+
+export interface FalhaCusto<T extends CustoGravavel> {
+  item: T
+  motivo: string
+  /** true quando a falha foi excesso de requisições, mesmo após as tentativas. */
+  limite: boolean
+}
+
+export interface ResultadoGravacao<T extends CustoGravavel> {
+  atualizados: T[]
+  falhas: FalhaCusto<T>[]
+}
+
+const TENTATIVAS_MAX = 5
+const CONCORRENCIA = 2
+const PAUSA_ENTRE_GRAVACOES_MS = 120
+
+const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** Reconhece 429 / "Too Many Requests" tanto no status quanto na mensagem. */
+export const ehRateLimit = (erro: unknown): boolean => {
+  const status = (erro as { status?: number } | null)?.status
+  if (status === 429) return true
+  const mensagem = erro instanceof Error ? erro.message : String(erro ?? '')
+  return /too many requests|429/i.test(mensagem)
+}
+
+const mensagemDoErro = (erro: unknown): string =>
+  erro instanceof Error && erro.message ? erro.message : 'falha ao gravar'
+
+/** Uma linha: tenta gravar o custo, retentando com backoff apenas em 429. */
+const gravarUm = async <T extends CustoGravavel>(
+  item: T,
+): Promise<{ ok: boolean; erro?: unknown }> => {
+  let ultimo: unknown
+  for (let tentativa = 1; tentativa <= TENTATIVAS_MAX; tentativa += 1) {
+    try {
+      await pb.collection('produtos').update(item.idBanco, { custo: item.custo })
+      return { ok: true }
+    } catch (erro) {
+      ultimo = erro
+      if (!ehRateLimit(erro) || tentativa === TENTATIVAS_MAX) break
+      await esperar(1000 * 2 ** (tentativa - 1))
+    }
+  }
+  return { ok: false, erro: ultimo }
+}
+
+/**
+ * Grava os custos em fila: CONCORRENCIA trabalhadores puxam itens de uma fila
+ * compartilhada, com uma pausa curta após cada gravação. `onProgresso` avisa
+ * quantas linhas já foram tratadas (sucesso ou falha definitiva).
+ */
+export const gravarCustos = async <T extends CustoGravavel>(
+  itens: T[],
+  onProgresso?: (feitos: number, total: number) => void,
+): Promise<ResultadoGravacao<T>> => {
+  const atualizados: T[] = []
+  const falhas: FalhaCusto<T>[] = []
+  let proximo = 0
+  let feitos = 0
+
+  const trabalhador = async () => {
+    while (proximo < itens.length) {
+      const item = itens[proximo]
+      proximo += 1
+      const resultado = await gravarUm(item)
+      if (resultado.ok) {
+        atualizados.push(item)
+      } else {
+        falhas.push({
+          item,
+          motivo: mensagemDoErro(resultado.erro),
+          limite: ehRateLimit(resultado.erro),
+        })
+      }
+      feitos += 1
+      onProgresso?.(feitos, itens.length)
+      await esperar(PAUSA_ENTRE_GRAVACOES_MS)
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(CONCORRENCIA, itens.length) }, () => trabalhador()),
+  )
+  return { atualizados, falhas }
+}
