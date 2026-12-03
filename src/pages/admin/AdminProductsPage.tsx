@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
+import {
+  Banknote,
+  Download,
+  FileSpreadsheet,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import pb from '@/lib/pocketbase/client'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
@@ -7,6 +16,7 @@ import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import { downloadTexto, escapaCsv, normaliza, paraNumeroCsv, parsearLinhaCsv } from '@/lib/format'
 import { checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
 import { useSolar } from '@/store/SolarStore'
+import ModalAtualizarCusto from './ModalAtualizarCusto'
 import type { Produto, Unidade } from '@/types'
 
 const CABECALHO =
@@ -44,6 +54,7 @@ export default function AdminProductsPage() {
   const [buscando, setBuscando] = useState(false)
   const [modal, setModal] = useState(false)
   const [produto, setProduto] = useState<Produto>(vazio)
+  const [produtoCusto, setProdutoCusto] = useState<Produto | null>(null)
   const [relatorio, setRelatorio] = useState<Relatorio | null>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
   const exportandoRef = useRef(false)
@@ -164,6 +175,15 @@ export default function AdminProductsPage() {
         }`,
       )
     }
+  }
+  // atualização rápida de custo: grava SOMENTE o campo custo (payload de um
+  // campo — nunca nome, código, preço, grupos ou ativo), fora do caminho de
+  // salvar produto completo para não acionar a checagem de código duplicado
+  const salvarCusto = async (alvo: Produto, custo: number) => {
+    // sessão PocketBase antes do PATCH (PATCH anônimo em registro existente devolve 404)
+    await garantirAuthPb()
+    await pb.collection('produtos').update(alvo.id, { custo })
+    recarregar()
   }
   const excluir = async (codigo: string) => {
     if (!window.confirm(`Excluir definitivamente o produto ${codigo}?`)) return
@@ -584,6 +604,13 @@ export default function AdminProductsPage() {
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
                       <button
+                        onClick={() => setProdutoCusto(item)}
+                        aria-label={`Atualizar custo de ${item.codigo}`}
+                        className="rounded border p-2 text-brand"
+                      >
+                        <Banknote className="h-4 w-4" />
+                      </button>
+                      <button
                         onClick={() => {
                           setProduto(item)
                           setModal(true)
@@ -737,6 +764,13 @@ export default function AdminProductsPage() {
             </div>
           </div>
         </div>
+      )}
+      {produtoCusto && (
+        <ModalAtualizarCusto
+          produto={produtoCusto}
+          onSalvar={salvarCusto}
+          onFechar={() => setProdutoCusto(null)}
+        />
       )}
     </AdminPage>
   )
