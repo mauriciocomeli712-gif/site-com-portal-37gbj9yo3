@@ -23,7 +23,7 @@ import {
   paraNumeroCsv,
   parsearLinhaCsv,
 } from '@/lib/format'
-import { checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
+import { chaveCodigo, checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 import { useSolar } from '@/store/SolarStore'
 import ModalAtualizarCusto from './ModalAtualizarCusto'
@@ -208,8 +208,18 @@ export default function AdminProductsPage() {
       return alert('Grupo Pai ou Grupo Filho inválido. Selecione apenas grupos já cadastrados.')
     // anti-duplicidade: consulta direto no banco (a cópia da store é paginada e
     // pode estar incompleta) se já existe OUTRO produto com o mesmo código —
-    // em edição/ativação, o próprio registro é excluído da comparação
-    const duplicado = await checarProdutoDuplicado(produto.codigo, produto.id || undefined)
+    // em edição/ativação, o próprio registro é excluído da comparação.
+    // E manter o PRÓPRIO código atual nunca é duplicidade (mesmo que exista
+    // outro registro gêmeo com o mesmo código no banco — caso 3030): a checagem
+    // só roda quando o código é trocado por um diferente do que o produto já tem.
+    const codigoAtualNoBanco = produto.id
+      ? (banco.produtos.find((item) => item.id === produto.id)?.codigo ?? '')
+      : ''
+    const mantemProprioCodigo =
+      produto.id !== '' && chaveCodigo(produto.codigo) === chaveCodigo(codigoAtualNoBanco)
+    const duplicado = mantemProprioCodigo
+      ? false
+      : await checarProdutoDuplicado(produto.codigo, produto.id || undefined)
     if (duplicado) return alert(`Já existe um produto com o código ${produto.codigo}.`)
     try {
       // toda gravação exige sessão PocketBase (regras @request.auth.id != ''):
@@ -233,7 +243,11 @@ export default function AdminProductsPage() {
         ativo: produto.ativo,
         criadoEm: produto.criadoEm,
       }
-      if (existente) await pb.collection('produtos').update(existente.id, carga)
+      // em edição grava no registro aberto (produto.id) — nunca no primeiro
+      // achado por código, que com códigos duplicados no banco pode ser OUTRO
+      // registro (os gêmeos 3030); produto novo com código inédito cria
+      const alvoId = produto.id || existente?.id
+      if (alvoId) await pb.collection('produtos').update(alvoId, carga)
       else await pb.collection('produtos').create(carga)
       recarregar()
       setModal(false)
