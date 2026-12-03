@@ -10,6 +10,7 @@ import {
 } from 'react'
 import pb from '@/lib/pocketbase/client'
 import { carregarTudo, type SolarData } from '@/lib/pb-data'
+import { produtosPorCodigo } from '@/lib/duplicidade'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { hashSenha, moeda } from '@/lib/format'
@@ -447,21 +448,53 @@ export function SolarProvider({ children }: { children: ReactNode }) {
           String(i.id ?? ''),
         ),
       )
+      // ids PB válidos já ocupados por OUTROS itens deste mesmo rascunho: um
+      // item sem id não deve atualizar o registro que outro item representa
+      const idsValidosNoRascunho = new Set(
+        atuais.map((i) => String(i.id ?? '')).filter((i) => i && conhecidos.has(i)),
+      )
 
       for (const item of atuais) {
         const id = String(item.id ?? '')
         const payload = JSON.stringify(payloadDe(colecao, item))
         presentes.add(id)
         if (!id || !conhecidos.has(id)) {
-          // registro novo: cria no PocketBase e adota o id real no rascunho;
-          // o payload usa só os campos de texto (id local e campos file de fora)
-          const criado = await pb.collection(colecao).create(payloadDe(colecao, item))
-          item.id = criado.id
-          conhecidos.add(criado.id)
-          payloadsAnteriores.set(
-            criado.id,
-            JSON.stringify(payloadDe(colecao, { ...item, id: criado.id })),
-          )
+          // produto sem id PB válido: ANTES de criar, procura registro já
+          // existente pelo codigo (comparação normalizada) — o item local pode
+          // ter perdido o id (clone/importação/reenvio) e criar aqui era o que
+          // gerava gêmeos espontâneos (caso 3026/3030). Exatamente um registro
+          // → atualiza; dois ou mais (gêmeos pré-existentes) → atualiza o mais
+          // recente e não cria nada; nenhum → cria.
+          let alvoId: string | null = null
+          if (colecao === 'produtos') {
+            try {
+              const gemeos = await produtosPorCodigo(String(item.codigo ?? ''))
+              const livre = gemeos.find((g) => !idsValidosNoRascunho.has(g.id))
+              if (livre) alvoId = livre.id
+            } catch (e) {
+              // busca falhou (rede/regra): não bloqueia — segue o fluxo antigo
+              console.warn('Falha ao procurar produto por código no sync:', e)
+            }
+          }
+          if (alvoId) {
+            await pb.collection(colecao).update(alvoId, payloadDe(colecao, item))
+            item.id = alvoId
+            conhecidos.add(alvoId)
+            payloadsAnteriores.set(
+              alvoId,
+              JSON.stringify(payloadDe(colecao, { ...item, id: alvoId })),
+            )
+          } else {
+            // registro novo: cria no PocketBase e adota o id real no rascunho;
+            // o payload usa só os campos de texto (id local e campos file de fora)
+            const criado = await pb.collection(colecao).create(payloadDe(colecao, item))
+            item.id = criado.id
+            conhecidos.add(criado.id)
+            payloadsAnteriores.set(
+              criado.id,
+              JSON.stringify(payloadDe(colecao, { ...item, id: criado.id })),
+            )
+          }
         } else if (payload !== payloadsAnteriores.get(id)) {
           await pb.collection(colecao).update(id, payloadDe(colecao, item))
           payloadsAnteriores.set(id, payload)

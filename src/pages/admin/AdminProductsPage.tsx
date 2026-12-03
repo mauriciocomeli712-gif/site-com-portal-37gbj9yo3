@@ -23,7 +23,12 @@ import {
   paraNumeroCsv,
   parsearLinhaCsv,
 } from '@/lib/format'
-import { chaveCodigo, checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
+import {
+  chaveCodigo,
+  checarProdutoDuplicado,
+  checarClienteDuplicado,
+  produtosPorCodigo,
+} from '@/lib/duplicidade'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 import { useSolar } from '@/store/SolarStore'
 import ModalAtualizarCusto from './ModalAtualizarCusto'
@@ -225,7 +230,6 @@ export default function AdminProductsPage() {
       // toda gravação exige sessão PocketBase (regras @request.auth.id != ''):
       // sem isso o PATCH anônimo em registro existente devolve 404
       await garantirAuthPb()
-      const existente = banco.produtos.find((item) => item.codigo === produto.codigo)
       const carga = {
         codigo: produto.codigo,
         descricao: produto.descricao,
@@ -243,10 +247,12 @@ export default function AdminProductsPage() {
         ativo: produto.ativo,
         criadoEm: produto.criadoEm,
       }
-      // em edição grava no registro aberto (produto.id) — nunca no primeiro
-      // achado por código, que com códigos duplicados no banco pode ser OUTRO
-      // registro (os gêmeos 3030); produto novo com código inédito cria
-      const alvoId = produto.id || existente?.id
+      // em edição grava no registro aberto (produto.id) — nunca num achado por
+      // código (gêmeos 3030/3026). Produto novo só chega aqui porque a checagem
+      // de duplicidade NÃO achou NENHUM registro com o código no BANCO, então
+      // create é seguro — procurar "existente" na cópia paginada em memória era
+      // o vetor restante de gêmeo (podia mirar registro de outra página/grafo).
+      const alvoId = produto.id
       if (alvoId) await pb.collection('produtos').update(alvoId, carga)
       else await pb.collection('produtos').create(carga)
       recarregar()
@@ -455,17 +461,22 @@ export default function AdminProductsPage() {
     const falhasEscrita: Relatorio['erros'] = []
     const tamanhoLote = 8
     // cache de código → id: evita um lookup por linha; cada lookup não encontrado
-    // só é consultado uma vez mesmo que o código apareça em várias linhas
+    // só é consultado uma vez mesmo que o código apareça em várias linhas — e é
+    // invalidado/reescrevo após cada create (linhas repetidas no MESMO arquivo
+    // atualizam o registro que a própria importação criou, nunca criam gêmeo).
+    // Lookup via produtosPorCodigo: comparação normalizada (trim/caixa, mesma
+    // tolerância da checagem de duplicidade) e, com gêmeos pré-existentes no
+    // banco (caso 3026/3030), atualiza o mais recente (-created) em vez de
+    // escolher "o primeiro" por id — nunca cria um novo registro nesses casos.
     const cacheIdPorCodigo = new Map<string, string | null>()
     const idNoBanco = async (codigo: string): Promise<string | null> => {
-      if (cacheIdPorCodigo.has(codigo)) return cacheIdPorCodigo.get(codigo) ?? null
+      const chave = chaveCodigo(codigo)
+      if (cacheIdPorCodigo.has(chave)) return cacheIdPorCodigo.get(chave) ?? null
       try {
-        const encontrados = await pb.collection('produtos').getList(1, 1, {
-          filter: `codigo = "${codigo.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`,
-          sort: 'id',
-        })
-        cacheIdPorCodigo.set(codigo, encontrados.items[0]?.id ?? null)
-        return encontrados.items[0]?.id ?? null
+        const gemeos = await produtosPorCodigo(codigo)
+        const alvo = gemeos[0]?.id ?? null
+        cacheIdPorCodigo.set(chave, alvo)
+        return alvo
       } catch {
         return null
       }
@@ -479,7 +490,8 @@ export default function AdminProductsPage() {
             await pb.collection('produtos').update(idBanco, cargaDe(item))
             return 'atualizado' as const
           }
-          await pb.collection('produtos').create(cargaDe(item))
+          const criado = await pb.collection('produtos').create(cargaDe(item))
+          cacheIdPorCodigo.set(chaveCodigo(item.codigo), criado.id)
           return 'criado' as const
         }),
       )

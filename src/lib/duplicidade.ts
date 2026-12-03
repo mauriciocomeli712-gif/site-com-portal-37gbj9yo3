@@ -47,6 +47,21 @@ export async function clienteComDocumento(
   return todos.find((c) => chaveDocumento(c.cnpjCpf) === alvo && c.id !== excluirId)
 }
 
+/**
+ * Lista TODOS os produtos com o mesmo código (comparação normalizada, ordem
+ * de criação decrescente). Serve para os caminhos de gravação distinguirem
+ * "nenhum registro" (cria) de "existe um" (atualiza) e de "gêmeos
+ * pré-existentes" (atualiza o mais recente — caso 3026/3030 — sem criar novo).
+ */
+export async function produtosPorCodigo(codigo: string): Promise<Produto[]> {
+  const limpo = (codigo ?? '').trim()
+  if (!limpo) return []
+  const filtro = `codigo ~ "${escaparFiltro(limpo)}"`
+  const candidatos = await listarTudo('produtos', mapearProduto, filtro, '-created')
+  const alvo = chaveCodigo(limpo)
+  return candidatos.filter((p) => chaveCodigo(p.codigo) === alvo)
+}
+
 /** true se OUTRO produto (id diferente) já usa o mesmo código. */
 export async function checarProdutoDuplicado(codigo: string, excluirId?: string): Promise<boolean> {
   return Boolean(await produtoComCodigo(codigo, excluirId))
