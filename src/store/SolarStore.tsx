@@ -316,6 +316,13 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   const idsConhecidos = useRef<Map<NomeColecao, Set<string>>>(new Map())
   const payloads = useRef<Map<NomeColecao, Map<string, string>>>(new Map())
   const configIdRef = useRef<string | undefined>(undefined)
+  // espelho SEMPRE atualizado do banco (o `banco` do estado é stale entre
+  // renders): toda gravação clona daqui, nunca da closure do render
+  const bancoRef = useRef<SolarDatabase>(bancoVazio())
+  // fila que SERIALIZA sincronizações e recarregamentos: nunca duas rodando
+  // juntas (duas gravações com clones antigos apagavam o registro que a
+  // outra acabava de criar — grupo pai/filho sumindo logo após cadastrar)
+  const filaSincronizacao = useRef<Promise<unknown>>(Promise.resolve())
 
   const indexar = useCallback((dados: SolarData) => {
     configIdRef.current = dados.configId
@@ -330,9 +337,17 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const recarregar = useCallback(async () => {
-    const dados = await carregarTudo()
-    indexar(dados)
-    setBanco(bancoDe(dados))
+    // entra na MESMA fila das gravações: um recarregar concorrente com uma
+    // sincronização indexava o banco antigo e recriava o race de exclusão
+    const anterior = filaSincronizacao.current.catch(() => undefined)
+    filaSincronizacao.current = anterior.then(async () => {
+      const dados = await carregarTudo()
+      indexar(dados)
+      const novo = bancoDe(dados)
+      bancoRef.current = novo
+      setBanco(novo)
+    })
+    await filaSincronizacao.current
   }, [indexar])
 
   useEffect(() => {
@@ -408,7 +423,16 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     payloads.current.get(colecao)?.set(String(item.id), JSON.stringify(payload))
   }, [])
 
-  const sincronizar = useCallback(async (rascunho: SolarDatabase) => {
+  /**
+   * Grava o rascunho no PocketBase a partir da ORIGEM de onde ele foi clonado
+   * (o estado mais recente no momento da mutação). Regras de exclusão:
+   * - apaga SOMENTE registro que estava na origem E sumiu do rascunho
+   *   (exclusão intencional feita na mutação);
+   * - registro que existe no PocketBase mas NÃO estava na origem (criado
+   *   por outra tela/gravação entre a origem e aqui) é PRESERVADO — nunca
+   *   mais um registro alheio derrubado por clone antigo.
+   */
+  const sincronizar = useCallback(async (rascunho: SolarDatabase, origem: SolarDatabase) => {
     // toda gravação exige sessão PocketBase (regras @request.auth.id != '')
     await garantirAuthPb()
     for (const { colecao, campo } of COLECOES) {
@@ -417,6 +441,12 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       const conhecidos = idsConhecidos.current.get(colecao) ?? new Set<string>()
       const payloadsAnteriores = payloads.current.get(colecao) ?? new Map<string, string>()
       const presentes = new Set<string>()
+      // ids que estavam na ORIGEM do rascunho: só eles podem ser apagados
+      const naOrigem = new Set(
+        (((origem as unknown as Record<string, Registro[]>)[campo] ?? []) as Registro[]).map((i) =>
+          String(i.id ?? ''),
+        ),
+      )
 
       for (const item of atuais) {
         const id = String(item.id ?? '')
@@ -438,9 +468,10 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // exclusões: estavam no banco e sumiram do rascunho
+      // exclusões: estavam na origem do rascunho e saíram dele (exclusão
+      // intencional); id criado fora da origem fica fora do loop — preservado
       for (const id of conhecidos) {
-        if (presentes.has(id)) continue
+        if (presentes.has(id) || !naOrigem.has(id)) continue
         try {
           await pb.collection(colecao).delete(id)
         } catch (e) {
@@ -472,16 +503,27 @@ export function SolarProvider({ children }: { children: ReactNode }) {
 
   const atualizarBanco = useCallback<ContextoSolar['atualizarBanco']>(
     async (mutacao) => {
-      const rascunho = structuredClone(banco)
+      // o rascunho parte SEMPRE do estado mais recente (bancoRef), não do
+      // `banco` da closure do render (stale entre gravações em sequência)
+      const origem = bancoRef.current
+      const rascunho = structuredClone(origem)
       mutacao(rascunho)
-      try {
-        await sincronizar(rascunho)
-      } catch (e) {
-        throw new Error(getErrorMessage(e))
-      }
-      setBanco(rascunho)
+      // gravações são serializadas: nunca duas sincronizações com clones
+      // antigos correndo juntas (era o que apagava o grupo recém-criado)
+      const anterior = filaSincronizacao.current.catch(() => undefined)
+      const exec = anterior.then(async () => {
+        try {
+          await sincronizar(rascunho, origem)
+        } catch (e) {
+          throw new Error(getErrorMessage(e))
+        }
+        bancoRef.current = rascunho
+        setBanco(rascunho)
+      })
+      filaSincronizacao.current = exec
+      await exec
     },
-    [banco, sincronizar],
+    [sincronizar],
   )
 
   const notificar = useCallback(
@@ -510,7 +552,9 @@ export function SolarProvider({ children }: { children: ReactNode }) {
 
   const criarDocumento = useCallback<ContextoSolar['criarDocumento']>(
     async (dados) => {
-      const rascunho = structuredClone(banco)
+      // clone do estado MAIS RECENTE (bancoRef), mesmo padrão do atualizarBanco
+      const origem = bancoRef.current
+      const rascunho = structuredClone(origem)
       const numero = proximoNumero(dados.tipo, rascunho)
       const doc: Documento = {
         id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -541,16 +585,23 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         `Novo ${dados.tipo} ${numero} emitido`,
         `O documento ${numero} foi emitido e aguarda a análise do gestor.`,
       )
-      try {
-        await sincronizar(rascunho)
-      } catch (e) {
-        throw new Error(getErrorMessage(e))
-      }
-      setBanco(rascunho)
-      const salvo = rascunho.documentos.find((d) => d.numero === numero)!
-      return salvo
+      // gravação serializada na MESMA fila das outras mutações
+      const anterior = filaSincronizacao.current.catch(() => undefined)
+      const exec = anterior.then(async () => {
+        try {
+          await sincronizar(rascunho, origem)
+        } catch (e) {
+          throw new Error(getErrorMessage(e))
+        }
+        bancoRef.current = rascunho
+        setBanco(rascunho)
+        const salvo = rascunho.documentos.find((d) => d.numero === numero)!
+        return salvo
+      })
+      filaSincronizacao.current = exec
+      return await exec
     },
-    [banco, notificar, proximoNumero, sincronizar],
+    [notificar, proximoNumero, sincronizar],
   )
 
   /**
@@ -629,16 +680,19 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       mensagemGestor: string,
       alteracoes?: AlteracaoGestor[],
     ) => {
-      const doc = banco.documentos.find((d) => d.id === id)
+      // lê do estado MAIS RECENTE (bancoRef): a closure `banco` podia estar
+      // stale após outra gravação e derrubar "Documento não encontrado"
+      const bancoAtual = bancoRef.current
+      const doc = bancoAtual.documentos.find((d) => d.id === id)
       if (!doc) throw new Error('Documento não encontrado.')
-      const vendedor = banco.vendedores.find((v) => v.id === doc.vendedorId)
+      const vendedor = bancoAtual.vendedores.find((v) => v.id === doc.vendedorId)
       const tipoNome = doc.tipo === 'pedido' ? 'Pedido' : 'Orçamento'
       // snapshot do que o gestor alterou: o informado na chamada OU o já gravado
       // na edição (aprovar preserva o relato item a item feito antes de aprovar)
       const snapshot = (alteracoes?.length ? alteracoes : doc.alteracoesGestor) ?? []
       const itensOrdem = (doc.itens ?? []).map((i) => i.codigo)
       const nomesCondicao: Record<string, string> = Object.fromEntries(
-        banco.condicoes.map((c) => [c.id, c.nome]),
+        bancoAtual.condicoes.map((c) => [c.id, c.nome]),
       )
       const CAMPOS_ITEM = ['quantidade', 'precoNegociado', 'prazoDias']
       const deItens = snapshot.filter((a) =>
@@ -706,7 +760,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         })
       })
     },
-    [atualizarBanco, banco],
+    [atualizarBanco],
   )
 
   const aprovarPedido = useCallback<ContextoSolar['aprovarPedido']>(
@@ -861,9 +915,10 @@ export function SolarProvider({ children }: { children: ReactNode }) {
 
   const notificarDocumento = useCallback<ContextoSolar['notificarDocumento']>(
     async (id, tipoEvento = 'manual') => {
-      const doc = banco.documentos.find((d) => d.id === id)
+      const origem = bancoRef.current
+      const doc = origem.documentos.find((d) => d.id === id)
       if (!doc) return
-      const rascunho = structuredClone(banco)
+      const rascunho = structuredClone(origem)
       await notificar(
         rascunho,
         doc,
@@ -871,14 +926,20 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         `Notificação manual: ${doc.numero}`,
         `O documento ${doc.numero} (${doc.tipo}, ${moeda(doc.total)}) foi sinalizado manualmente para o gestor.`,
       )
-      try {
-        await sincronizar(rascunho)
-      } catch (e) {
-        throw new Error(getErrorMessage(e))
-      }
-      setBanco(rascunho)
+      // gravação serializada na MESMA fila das outras mutações
+      const anterior = filaSincronizacao.current.catch(() => undefined)
+      filaSincronizacao.current = anterior.then(async () => {
+        try {
+          await sincronizar(rascunho, origem)
+        } catch (e) {
+          throw new Error(getErrorMessage(e))
+        }
+        bancoRef.current = rascunho
+        setBanco(rascunho)
+      })
+      await filaSincronizacao.current
     },
-    [banco, notificar, sincronizar],
+    [notificar, sincronizar],
   )
 
   const valor = useMemo<ContextoSolar>(
