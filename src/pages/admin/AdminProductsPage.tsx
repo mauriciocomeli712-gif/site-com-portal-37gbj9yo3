@@ -54,6 +54,9 @@ interface Relatorio {
 export default function AdminProductsPage() {
   const { banco, recarregar } = useSolar()
   const [busca, setBusca] = useState('')
+  const [filtroMarca, setFiltroMarca] = useState('')
+  const [filtroPai, setFiltroPai] = useState('')
+  const [filtroFilho, setFiltroFilho] = useState('')
   const [resultadoBusca, setResultadoBusca] = useState<Produto[] | null>(null)
   const [buscando, setBuscando] = useState(false)
   const [modal, setModal] = useState(false)
@@ -119,6 +122,55 @@ export default function AdminProductsPage() {
   const totalProdutos = resultadoBusca
     ? Math.max(banco.produtos.length, resultadoBusca.length)
     : banco.produtos.length
+  // ---- filtros combináveis (marca, grupo pai, grupo filho) ----
+  // opções de marca: união dos produtos em memória com o resultado da busca
+  // (a busca consulta todas as páginas do banco e pode revelar marcas que a
+  // cópia paginada da store ainda não traz); sem duplicar, ordenado
+  const marcas = Array.from(
+    new Set(
+      [...banco.produtos, ...(resultadoBusca ?? [])].map((item) => item.marca).filter(Boolean),
+    ),
+  ).sort((a, b) => a.localeCompare(b))
+  const paisFiltro = Array.from(new Set(banco.gruposFilhos.map((item) => item.grupoPai))).sort(
+    (a, b) => a.localeCompare(b),
+  )
+  const filhosDisponiveis = filtroPai
+    ? banco.gruposFilhos
+        .filter((item) => normaliza(item.grupoPai) === normaliza(filtroPai))
+        .sort((a, b) => a.ordemExibicao - b.ordemExibicao || a.nome.localeCompare(b.nome))
+    : Array.from(
+        new Map(banco.gruposFilhos.map((item) => [normaliza(item.nome), item])).values(),
+      ).sort((a, b) => a.ordemExibicao - b.ordemExibicao || a.nome.localeCompare(b.nome))
+  const temFiltro =
+    Boolean(filtroMarca) || Boolean(filtroPai) || Boolean(filtroFilho) || Boolean(busca)
+  const limparFiltros = () => {
+    setBusca('')
+    setFiltroMarca('')
+    setFiltroPai('')
+    setFiltroFilho('')
+  }
+  // comparação null-safe via normaliza: campos do PocketBase podem chegar com
+  // espaços/caixa diferentes e os helpers de format.ts já são tolerantes
+  const aplicarFiltros = (lista: Produto[]) =>
+    lista.filter(
+      (item) =>
+        (!filtroMarca || normaliza(item.marca) === normaliza(filtroMarca)) &&
+        (!filtroPai || normaliza(item.grupoPai) === normaliza(filtroPai)) &&
+        (!filtroFilho || normaliza(item.grupoFilho) === normaliza(filtroFilho)),
+    )
+  const produtosFiltrados = aplicarFiltros(produtos)
+  const selecionarPai = (valor: string) => {
+    setFiltroPai(valor)
+    // filho escolhido pode não pertencer ao novo pai — limpa para não travar a lista
+    if (
+      filtroFilho &&
+      valor &&
+      !banco.gruposFilhos.some(
+        (item) => normaliza(item.grupoPai) === normaliza(valor) && item.nome === filtroFilho,
+      )
+    )
+      setFiltroFilho('')
+  }
   const abrirNovo = () => {
     setProduto({
       ...vazio,
@@ -563,18 +615,77 @@ export default function AdminProductsPage() {
       )}
       <section className="surface overflow-hidden">
         <div className="border-b p-4">
-          <div className="relative max-w-lg">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              placeholder="Código, descrição ou marca"
-              className="h-11 w-full rounded-lg border pl-10 pr-3 text-sm"
-            />
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs font-semibold text-slate-500">
+              Buscar
+              <div className="relative mt-1 w-full sm:w-72">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Código, descrição ou marca"
+                  className="h-11 w-full rounded-lg border pl-10 pr-3 text-sm"
+                />
+              </div>
+            </label>
+            <label className="text-xs font-semibold text-slate-500">
+              Marca
+              <select
+                value={filtroMarca}
+                onChange={(e) => setFiltroMarca(e.target.value)}
+                className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm sm:w-48"
+              >
+                <option value="">Todas</option>
+                {marcas.map((marca) => (
+                  <option key={marca} value={marca}>
+                    {marca}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-500">
+              Grupo Pai
+              <select
+                value={filtroPai}
+                onChange={(e) => selecionarPai(e.target.value)}
+                className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm sm:w-48"
+              >
+                <option value="">Todos</option>
+                {paisFiltro.map((pai) => (
+                  <option key={pai} value={pai}>
+                    {pai}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-500">
+              Grupo Filho
+              <select
+                value={filtroFilho}
+                onChange={(e) => setFiltroFilho(e.target.value)}
+                className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm disabled:bg-slate-100 disabled:text-slate-400 sm:w-48"
+              >
+                <option value="">Todos</option>
+                {filhosDisponiveis.map((filho) => (
+                  <option key={filho.id} value={filho.nome}>
+                    {filho.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {temFiltro && (
+              <button
+                onClick={limparFiltros}
+                className="h-11 rounded-lg border px-4 text-sm font-bold text-brand"
+              >
+                Limpar filtros
+              </button>
+            )}
           </div>
         </div>
         <p className="px-4 pb-3 text-xs text-slate-500">
-          {produtos.length} de {totalProdutos} produtos {busca ? 'encontrados' : 'cadastrados'}
+          {produtosFiltrados.length} de {totalProdutos} produtos{' '}
+          {busca || temFiltro ? 'encontrados' : 'cadastrados'}
           {buscando ? ' · buscando no banco…' : ''}
         </p>
         <div className="overflow-x-auto">
@@ -591,7 +702,7 @@ export default function AdminProductsPage() {
               </tr>
             </thead>
             <tbody>
-              {produtos.map((item) => (
+              {produtosFiltrados.map((item) => (
                 <tr key={item.codigo} className="border-t hover:bg-slate-50">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
