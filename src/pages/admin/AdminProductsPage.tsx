@@ -17,6 +17,7 @@ import { downloadTexto, escapaCsv, normaliza, paraNumeroCsv, parsearLinhaCsv } f
 import { checarProdutoDuplicado, checarClienteDuplicado } from '@/lib/duplicidade'
 import { useSolar } from '@/store/SolarStore'
 import ModalAtualizarCusto from './ModalAtualizarCusto'
+import ModalImportarCustos from './ModalImportarCustos'
 import type { Produto, Unidade } from '@/types'
 
 const CABECALHO =
@@ -55,6 +56,7 @@ export default function AdminProductsPage() {
   const [modal, setModal] = useState(false)
   const [produto, setProduto] = useState<Produto>(vazio)
   const [produtoCusto, setProdutoCusto] = useState<Produto | null>(null)
+  const [modalCustos, setModalCustos] = useState(false)
   const [relatorio, setRelatorio] = useState<Relatorio | null>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
   const exportandoRef = useRef(false)
@@ -447,6 +449,13 @@ export default function AdminProductsPage() {
             />
           </label>
           <button
+            onClick={() => setModalCustos(true)}
+            className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-bold text-brand"
+          >
+            <Banknote className="h-4 w-4" />
+            Importar custos
+          </button>
+          <button
             onClick={abrirNovo}
             className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold"
           >
@@ -771,6 +780,9 @@ export default function AdminProductsPage() {
           onSalvar={salvarCusto}
           onFechar={() => setProdutoCusto(null)}
         />
+      )}
+      {modalCustos && (
+        <ModalImportarCustos onImportado={recarregar} onFechar={() => setModalCustos(false)} />
       )}
     </AdminPage>
   )
