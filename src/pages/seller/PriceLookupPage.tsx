@@ -58,78 +58,82 @@ export default function PriceLookupPage() {
           Exportar preços visíveis
         </button>
       </div>
-      <div className="surface mt-6 p-4">
-        <label htmlFor="busca-precos" className="sr-only">
-          Buscar produto
-        </label>
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-          <input
-            id="busca-precos"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="Digite o código, descrição ou marca"
-            className="h-12 w-full rounded-lg border bg-slate-50 pl-12 pr-4 focus:bg-white"
-          />
+      <section className="mt-6">
+        <div className="surface sticky top-16 z-20 p-4 shadow-md">
+          <label htmlFor="busca-precos" className="sr-only">
+            Buscar produto
+          </label>
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+            <input
+              id="busca-precos"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Digite o código, descrição ou marca"
+              className="h-12 w-full rounded-lg border bg-slate-50 pl-12 pr-4 focus:bg-white"
+            />
+          </div>
         </div>
-      </div>
-      <div className="surface mt-5 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[830px] text-left text-sm">
-            <thead className="sticky top-16 z-10 bg-[#0F2A47] text-white">
-              <tr>
-                <th className="px-5 py-4">Produto</th>
-                <th className="px-5 py-4">Marca</th>
-                <th className="px-5 py-4">Unidade / múltiplo</th>
-                <th className="px-5 py-4 text-right">Tabela 1</th>
-                <th className="px-5 py-4 text-right">Tabela 2</th>
-                <th className="px-5 py-4 text-right">Tabela 3</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtrados.map((produto) => (
-                <tr key={produto.codigo} className="border-t hover:bg-slate-50">
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={produto.imagem}
-                        alt=""
-                        className="h-12 w-12 flex-none rounded-lg border object-cover"
-                      />
-                      <div>
-                        <p className="font-mono text-xs text-slate-400">{produto.codigo}</p>
-                        <p className="max-w-md font-semibold text-slate-800">{produto.descricao}</p>
+        <div className="surface mt-5 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[830px] text-left text-sm">
+              <thead className="bg-[#0F2A47] text-white">
+                <tr>
+                  <th className="px-5 py-4">Produto</th>
+                  <th className="px-5 py-4">Marca</th>
+                  <th className="px-5 py-4">Unidade / múltiplo</th>
+                  <th className="px-5 py-4 text-right">Tabela 1</th>
+                  <th className="px-5 py-4 text-right">Tabela 2</th>
+                  <th className="px-5 py-4 text-right">Tabela 3</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtrados.map((produto) => (
+                  <tr key={produto.codigo} className="border-t hover:bg-slate-50">
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={produto.imagem}
+                          alt=""
+                          className="h-12 w-12 flex-none rounded-lg border object-cover"
+                        />
+                        <div>
+                          <p className="font-mono text-xs text-slate-400">{produto.codigo}</p>
+                          <p className="max-w-md font-semibold text-slate-800">
+                            {produto.descricao}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-4">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold">
-                      {produto.marca}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4 text-slate-600">
-                    {produto.unidade} · {produto.multiploVenda}
-                  </td>
-                  {([1, 2, 3] as const).map((tabela) => (
-                    <td key={tabela} className="px-5 py-4 text-right">
-                      <span className="inline-flex rounded-lg bg-blue-50 px-3 py-2 font-bold tabular text-brand">
-                        {moeda(produto.precos[tabela])}
+                    </td>
+                    <td className="px-5 py-4">
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold">
+                        {produto.marca}
                       </span>
                     </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {!filtrados.length && (
-          <div className="py-16 text-center">
-            <PackageSearch className="mx-auto h-10 w-10 text-slate-300" />
-            <h2 className="mt-3 font-bold text-brand">Nenhum produto localizado</h2>
-            <p className="mt-1 text-sm text-slate-500">Tente outro código ou descrição.</p>
+                    <td className="px-5 py-4 text-slate-600">
+                      {produto.unidade} · {produto.multiploVenda}
+                    </td>
+                    {([1, 2, 3] as const).map((tabela) => (
+                      <td key={tabela} className="px-5 py-4 text-right">
+                        <span className="inline-flex rounded-lg bg-blue-50 px-3 py-2 font-bold tabular text-brand">
+                          {moeda(produto.precos[tabela])}
+                        </span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        )}
-      </div>
+          {!filtrados.length && (
+            <div className="py-16 text-center">
+              <PackageSearch className="mx-auto h-10 w-10 text-slate-300" />
+              <h2 className="mt-3 font-bold text-brand">Nenhum produto localizado</h2>
+              <p className="mt-1 text-sm text-slate-500">Tente outro código ou descrição.</p>
+            </div>
+          )}
+        </div>
+      </section>
       <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-800">
         <strong>Dados comerciais protegidos:</strong> esta consulta e sua exportação contêm apenas
         identificação do produto e os três preços de venda. Informações administrativas não fazem

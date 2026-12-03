@@ -624,84 +624,86 @@ export default function AdminProductsPage() {
           )}
         </section>
       )}
-      <section className="surface overflow-hidden">
-        <div className="border-b p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="text-xs font-semibold text-slate-500">
-              Buscar
-              <div className="relative mt-1 w-full sm:w-72">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                  placeholder="Código, descrição ou marca"
-                  className="h-11 w-full rounded-lg border pl-10 pr-3 text-sm"
-                />
-              </div>
-            </label>
-            <label className="text-xs font-semibold text-slate-500">
-              Marca
-              <select
-                value={filtroMarca}
-                onChange={(e) => setFiltroMarca(e.target.value)}
-                className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm sm:w-48"
-              >
-                <option value="">Todas</option>
-                {opcoesMarcas.map((opcao) => (
-                  <option key={opcao.chave} value={opcao.rotulo}>
-                    {opcao.rotulo}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-xs font-semibold text-slate-500">
-              Grupo Pai
-              <select
-                value={filtroPai}
-                onChange={(e) => selecionarPai(e.target.value)}
-                className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm sm:w-48"
-              >
-                <option value="">Todos</option>
-                {paisFiltro.map((pai) => (
-                  <option key={pai} value={pai}>
-                    {pai}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-xs font-semibold text-slate-500">
-              Grupo Filho
-              <select
-                value={filtroFilho}
-                onChange={(e) => setFiltroFilho(e.target.value)}
-                className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm disabled:bg-slate-100 disabled:text-slate-400 sm:w-48"
-              >
-                <option value="">Todos</option>
-                {filhosDisponiveis.map((filho) => (
-                  <option key={filho.id} value={filho.nome}>
-                    {filho.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {temFiltro && (
-              <button
-                onClick={limparFiltros}
-                className="h-11 rounded-lg border px-4 text-sm font-bold text-brand"
-              >
-                Limpar filtros
-              </button>
-            )}
+      <section className="surface">
+        <div className="sticky top-16 z-20 rounded-t-lg border-b bg-white">
+          <div className="p-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-xs font-semibold text-slate-500">
+                Buscar
+                <div className="relative mt-1 w-full sm:w-72">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={busca}
+                    onChange={(e) => setBusca(e.target.value)}
+                    placeholder="Código, descrição ou marca"
+                    className="h-11 w-full rounded-lg border pl-10 pr-3 text-sm"
+                  />
+                </div>
+              </label>
+              <label className="text-xs font-semibold text-slate-500">
+                Marca
+                <select
+                  value={filtroMarca}
+                  onChange={(e) => setFiltroMarca(e.target.value)}
+                  className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm sm:w-48"
+                >
+                  <option value="">Todas</option>
+                  {opcoesMarcas.map((opcao) => (
+                    <option key={opcao.chave} value={opcao.rotulo}>
+                      {opcao.rotulo}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-500">
+                Grupo Pai
+                <select
+                  value={filtroPai}
+                  onChange={(e) => selecionarPai(e.target.value)}
+                  className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm sm:w-48"
+                >
+                  <option value="">Todos</option>
+                  {paisFiltro.map((pai) => (
+                    <option key={pai} value={pai}>
+                      {pai}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-500">
+                Grupo Filho
+                <select
+                  value={filtroFilho}
+                  onChange={(e) => setFiltroFilho(e.target.value)}
+                  className="mt-1 h-11 w-full rounded-lg border bg-white px-3 text-sm disabled:bg-slate-100 disabled:text-slate-400 sm:w-48"
+                >
+                  <option value="">Todos</option>
+                  {filhosDisponiveis.map((filho) => (
+                    <option key={filho.id} value={filho.nome}>
+                      {filho.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {temFiltro && (
+                <button
+                  onClick={limparFiltros}
+                  className="h-11 rounded-lg border px-4 text-sm font-bold text-brand"
+                >
+                  Limpar filtros
+                </button>
+              )}
+            </div>
           </div>
+          <p className="px-4 pb-3 text-xs text-slate-500">
+            {produtosFiltrados.length} de {totalProdutos} produtos{' '}
+            {busca || temFiltro ? 'encontrados' : 'cadastrados'}
+            {buscando ? ' · buscando no banco…' : ''}
+          </p>
         </div>
-        <p className="px-4 pb-3 text-xs text-slate-500">
-          {produtosFiltrados.length} de {totalProdutos} produtos{' '}
-          {busca || temFiltro ? 'encontrados' : 'cadastrados'}
-          {buscando ? ' · buscando no banco…' : ''}
-        </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1050px] text-left text-sm">
-            <thead className="sticky top-16 bg-slate-50 text-xs uppercase text-slate-500">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Produto</th>
                 <th className="px-4 py-3">Marca</th>
