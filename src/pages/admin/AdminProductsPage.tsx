@@ -33,6 +33,12 @@ import {
 } from '@/lib/duplicidade'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 import { useSolar } from '@/store/SolarStore'
+import FiltrosAvancadosProdutos, {
+  aplicarFiltrosAvancados,
+  type FiltrosAvancados,
+  filtrosAvancadosVazios,
+  temFiltrosAvancados,
+} from './FiltrosAvancadosProdutos'
 import ModalAtualizarCusto from './ModalAtualizarCusto'
 import ModalHistoricoCusto from './ModalHistoricoCusto'
 import ModalImportarCustos from './ModalImportarCustos'
@@ -72,6 +78,8 @@ export default function AdminProductsPage() {
   const [filtroMarca, setFiltroMarca] = useState('')
   const [filtroPai, setFiltroPai] = useState('')
   const [filtroFilho, setFiltroFilho] = useState('')
+  const [avancados, setAvancados] = useState<FiltrosAvancados>(filtrosAvancadosVazios)
+  const [avancadosAbertos, setAvancadosAbertos] = useState(false)
   const [resultadoBusca, setResultadoBusca] = useState<Produto[] | null>(null)
   const [buscando, setBuscando] = useState(false)
   const [modal, setModal] = useState(false)
@@ -137,6 +145,9 @@ export default function AdminProductsPage() {
   const totalProdutos = resultadoBusca
     ? Math.max(banco.produtos.length, resultadoBusca.length)
     : banco.produtos.length
+  // preço de venda de referência = primeira tabela ativa (mesma base do
+  // formulário do vendedor, que usa banco.tabelas[0] como padrão)
+  const tabelaPadrao = banco.tabelas.find((tabela) => tabela.ativo)
   // ---- filtros combináveis (marca, grupo pai, grupo filho) ----
   // opções de marca: união dos produtos em memória com o resultado da busca
   // (a busca consulta todas as páginas do banco e pode revelar marcas que a
@@ -158,12 +169,17 @@ export default function AdminProductsPage() {
         new Map(banco.gruposFilhos.map((item) => [normaliza(item.nome), item])).values(),
       ).sort((a, b) => a.ordemExibicao - b.ordemExibicao || a.nome.localeCompare(b.nome))
   const temFiltro =
-    Boolean(filtroMarca) || Boolean(filtroPai) || Boolean(filtroFilho) || Boolean(busca)
+    Boolean(filtroMarca) ||
+    Boolean(filtroPai) ||
+    Boolean(filtroFilho) ||
+    Boolean(busca) ||
+    temFiltrosAvancados(avancados)
   const limparFiltros = () => {
     setBusca('')
     setFiltroMarca('')
     setFiltroPai('')
     setFiltroFilho('')
+    setAvancados(filtrosAvancadosVazios)
   }
   // comparação null-safe via chaveFiltro (trim + espaços colapsados + normaliza):
   // o valor escolhido no select casa com a MESMA chave usada para derivar as
@@ -176,7 +192,15 @@ export default function AdminProductsPage() {
         (!filtroPai || chaveFiltro(item.grupoPai) === chaveFiltro(filtroPai)) &&
         (!filtroFilho || chaveFiltro(item.grupoFilho) === chaveFiltro(filtroFilho)),
     )
-  const produtosFiltrados = aplicarFiltros(produtos)
+  // filtros avançados combinam com os básicos: camada adicional em memória
+  // sobre a lista JÁ filtrada (aplicarFiltros), sem tocar em gravação/sync
+  const produtosFiltrados = aplicarFiltrosAvancados(
+    aplicarFiltros(produtos),
+    avancados,
+    tabelaPadrao,
+  )
+  // contador mostra o "X de Y produtos" com TODOS os filtros (básicos + avançados)
+  const totalComAvancados = aplicarFiltrosAvancados(produtos, avancados, tabelaPadrao).length
   const selecionarPai = (valor: string) => {
     setFiltroPai(valor)
     // filho escolhido pode não pertencer ao novo pai — limpa para não travar a lista
@@ -737,6 +761,13 @@ export default function AdminProductsPage() {
                   ))}
                 </select>
               </label>
+              <FiltrosAvancadosProdutos
+                valor={avancados}
+                tabelaReferencia={tabelaPadrao}
+                aberto={avancadosAbertos}
+                onAlternar={() => setAvancadosAbertos((atual) => !atual)}
+                onChange={setAvancados}
+              />
               {temFiltro && (
                 <button
                   onClick={limparFiltros}
@@ -748,7 +779,7 @@ export default function AdminProductsPage() {
             </div>
           </div>
           <p className="px-4 pb-3 text-xs text-slate-500">
-            {produtosFiltrados.length} de {totalProdutos} produtos{' '}
+            {produtosFiltrados.length} de {totalComAvancados} produtos{' '}
             {busca || temFiltro ? 'encontrados' : 'cadastrados'}
             {buscando ? ' · buscando no banco…' : ''}
           </p>
