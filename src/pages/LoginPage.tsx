@@ -26,11 +26,6 @@ export default function LoginPage() {
     const padrao = resultado.sessao?.perfil === 'admin' ? '/admin' : '/vendedor'
     navigate(estado?.destino ?? padrao, { replace: true })
   }
-  const preencher = (tipo: 'admin' | 'vendedor') => {
-    setUsuario(tipo === 'admin' ? 'admin' : 'mariana')
-    setSenha(tipo === 'admin' ? 'Solar@2025' : 'Vendas@2025')
-    setErro('')
-  }
   return (
     <div className="grid min-h-screen bg-white lg:grid-cols-[1fr_1fr]">
       <section className="brand-primary relative hidden overflow-hidden p-12 text-white lg:flex lg:flex-col lg:justify-between">
@@ -141,33 +136,6 @@ export default function LoginPage() {
               Entrar no portal
             </button>
           </form>
-          <section className="mt-7 rounded-lg border border-blue-200 bg-blue-50 p-4">
-            <h3 className="flex items-center gap-2 font-bold text-brand">
-              <ShieldCheck className="h-4 w-4" />
-              Credenciais de demonstração
-            </h3>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <button
-                onClick={() => preencher('admin')}
-                className="rounded-lg border border-blue-200 bg-white p-3 text-left hover:border-blue-400"
-              >
-                <span className="text-xs font-bold text-blue-700">ADMINISTRADOR</span>
-                <span className="mt-1 block font-mono text-xs">admin</span>
-                <span className="font-mono text-xs">Solar@2025</span>
-              </button>
-              <button
-                onClick={() => preencher('vendedor')}
-                className="rounded-lg border border-blue-200 bg-white p-3 text-left hover:border-blue-400"
-              >
-                <span className="text-xs font-bold text-blue-700">VENDEDOR</span>
-                <span className="mt-1 block font-mono text-xs">mariana</span>
-                <span className="font-mono text-xs">Vendas@2025</span>
-              </button>
-            </div>
-            <p className="mt-3 text-xs text-blue-700">
-              Clique em um perfil para preencher os campos automaticamente.
-            </p>
-          </section>
           <Link
             to="/"
             className="mt-6 block text-center text-sm font-semibold text-slate-500 hover:text-accent"
