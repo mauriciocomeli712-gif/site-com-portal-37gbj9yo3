@@ -1,3 +1,4 @@
+import { ClientResponseError } from 'pocketbase'
 import { listarTudo, mapearCliente, mapearProduto } from '@/lib/pb-data'
 import { somenteDigitos } from '@/lib/format'
 import type { Cliente, Produto } from '@/types'
@@ -73,4 +74,23 @@ export async function checarClienteDuplicado(
   excluirId?: string,
 ): Promise<boolean> {
   return Boolean(await clienteComDocumento(documento, excluirId))
+}
+
+/**
+ * TRUE quando o PocketBase recusou a gravação por violar o índice único de
+ * `codigo` na coleção produtos (a trava do banco). O ClientResponseError de
+ * índice único vem com status 400 e a frase "Value must be unique" no campo.
+ */
+export function ehViolacaoCodigoUnico(erro: unknown): boolean {
+  if (!(erro instanceof ClientResponseError)) return false
+  if (erro.status !== 400) return false
+  const dados = erro.response?.data as { codigo?: { message?: string } } | undefined
+  const mensagemCampo = dados?.codigo?.message ?? ''
+  const texto = `${mensagemCampo} ${erro.response?.message ?? ''}`.toLowerCase()
+  return texto.includes('unique') || texto.includes('value must be unique')
+}
+
+/** Mensagem amigável para o usuário quando a trava do banco recusa o código. */
+export function mensagemCodigoDuplicado(codigo: string): string {
+  return `Já existe um produto com o código ${codigo}. O código é a chave única do cadastro — escolha outro código ou abra o produto existente para editá-lo.`
 }

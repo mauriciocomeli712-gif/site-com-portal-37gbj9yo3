@@ -10,7 +10,7 @@ import {
 } from 'react'
 import pb from '@/lib/pocketbase/client'
 import { carregarTudo, type SolarData } from '@/lib/pb-data'
-import { produtosPorCodigo } from '@/lib/duplicidade'
+import { chaveCodigo, ehViolacaoCodigoUnico, produtosPorCodigo } from '@/lib/duplicidade'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { hashSenha, moeda } from '@/lib/format'
@@ -484,16 +484,37 @@ export function SolarProvider({ children }: { children: ReactNode }) {
               alvoId,
               JSON.stringify(payloadDe(colecao, { ...item, id: alvoId })),
             )
+          } else if (colecao === 'produtos' && chaveCodigo(String(item.codigo ?? '')) === '') {
+            // produto SEM código: o índice único do banco só deixaria UM vazio —
+            // sem trava aqui o sync inteiro morre; grava o resto primeiro.
+            console.warn('Produto sem código não gravado (código é chave única):', item)
           } else {
             // registro novo: cria no PocketBase e adota o id real no rascunho;
             // o payload usa só os campos de texto (id local e campos file de fora)
-            const criado = await pb.collection(colecao).create(payloadDe(colecao, item))
-            item.id = criado.id
-            conhecidos.add(criado.id)
-            payloadsAnteriores.set(
-              criado.id,
-              JSON.stringify(payloadDe(colecao, { ...item, id: criado.id })),
-            )
+            try {
+              const criado = await pb.collection(colecao).create(payloadDe(colecao, item))
+              item.id = criado.id
+              conhecidos.add(criado.id)
+              payloadsAnteriores.set(
+                criado.id,
+                JSON.stringify(payloadDe(colecao, { ...item, id: criado.id })),
+              )
+            } catch (e) {
+              // trava do banco (índice único de codigo): um registro com o mesmo
+              // código chegou por outro caminho entre o lookup e o create —
+              // reconsulta e ATUALIZA esse registro em vez de falhar
+              if (colecao !== 'produtos' || !ehViolacaoCodigoUnico(e)) throw e
+              const gemeos = await produtosPorCodigo(String(item.codigo ?? ''))
+              const alvo = gemeos.find((g) => !idsValidosNoRascunho.has(g.id))?.id
+              if (!alvo) throw e
+              await pb.collection(colecao).update(alvo, payloadDe(colecao, item))
+              item.id = alvo
+              conhecidos.add(alvo)
+              payloadsAnteriores.set(
+                alvo,
+                JSON.stringify(payloadDe(colecao, { ...item, id: alvo })),
+              )
+            }
           }
         } else if (payload !== payloadsAnteriores.get(id)) {
           await pb.collection(colecao).update(id, payloadDe(colecao, item))

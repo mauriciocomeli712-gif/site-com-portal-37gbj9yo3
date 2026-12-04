@@ -28,6 +28,8 @@ import {
   checarProdutoDuplicado,
   checarClienteDuplicado,
   produtosPorCodigo,
+  ehViolacaoCodigoUnico,
+  mensagemCodigoDuplicado,
 } from '@/lib/duplicidade'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 import { useSolar } from '@/store/SolarStore'
@@ -258,6 +260,7 @@ export default function AdminProductsPage() {
       recarregar()
       setModal(false)
     } catch (erro) {
+      if (ehViolacaoCodigoUnico(erro)) return alert(mensagemCodigoDuplicado(produto.codigo))
       alert(
         `Falha ao salvar o produto ${produto.codigo}: ${
           erro instanceof Error ? erro.message : 'erro desconhecido'
@@ -491,20 +494,33 @@ export default function AdminProductsPage() {
         return null
       }
     }
+    // criação bloqueada pela trava do banco (índice único de codigo): refaz a
+    // linha como ATUALIZAÇÃO do registro existente — nunca cria gêmeo
+    const gravar = async (item: Produto): Promise<'criado' | 'atualizado'> => {
+      const idBanco = await idNoBanco(item.codigo)
+      if (idBanco) {
+        await pb.collection('produtos').update(idBanco, cargaDe(item))
+        return 'atualizado'
+      }
+      try {
+        const criado = await pb.collection('produtos').create(cargaDe(item))
+        cacheIdPorCodigo.set(chaveCodigo(item.codigo), criado.id)
+        return 'criado'
+      } catch (erro) {
+        if (!ehViolacaoCodigoUnico(erro)) throw erro
+        // o lookup do cache tinha ficado velho (registro chegou por outro
+        // caminho): reconsulta o banco e atualiza o registro que a trava apontou
+        const gemeos = await produtosPorCodigo(item.codigo)
+        const alvo = gemeos[0]?.id
+        if (!alvo) throw erro
+        cacheIdPorCodigo.set(chaveCodigo(item.codigo), alvo)
+        await pb.collection('produtos').update(alvo, cargaDe(item))
+        return 'atualizado'
+      }
+    }
     for (let inicio = 0; inicio < validos.length; inicio += tamanhoLote) {
       const lote = validos.slice(inicio, inicio + tamanhoLote)
-      const resultados = await Promise.allSettled(
-        lote.map(async (item) => {
-          const idBanco = await idNoBanco(item.codigo)
-          if (idBanco) {
-            await pb.collection('produtos').update(idBanco, cargaDe(item))
-            return 'atualizado' as const
-          }
-          const criado = await pb.collection('produtos').create(cargaDe(item))
-          cacheIdPorCodigo.set(chaveCodigo(item.codigo), criado.id)
-          return 'criado' as const
-        }),
-      )
+      const resultados = await Promise.allSettled(lote.map((item) => gravar(item)))
       resultados.forEach((resultado, posicao) => {
         const item = lote[posicao]
         if (resultado.status === 'fulfilled') {
