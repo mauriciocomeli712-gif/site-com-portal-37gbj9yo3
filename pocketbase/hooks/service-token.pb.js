@@ -10,18 +10,28 @@
 // O token devolvido permite escrita nas coleções (as regras exigem
 // @request.auth.id != ''). Proteção incluída (leve, sem OAuth):
 //   - só aceita requisições com Origin/Referer apontando para o próprio app
-//   - rate limit básico em memória por IP (30 req/min)
+//   - rate limit básico em memória por IP (30 req/min), guardado no
+//     $app.store() (a JSVM executa cada callback num pool de VMs separado,
+//     então variáveis de top-level do arquivo NÃO sobrevivem entre requests)
+//
+// Notas de API (PocketBase v0.36, JSVM):
+//   - o objeto http.Request exposto ao JS chama-se `header` (não `headers`);
+//     `e.request.headers.get(...)` devolve undefined e quebra com
+//     "Cannot read property 'get' of undefined or null" (bug da v0.0.88).
+//   - o IP do cliente não vem de request.remoteAddr(): usa-se e.remoteIP().
 //
 
 routerAdd(
   'POST',
   '/backend/v1/service-token',
   (e) => {
-    const requisição = e.request
+    const LIMITE_POR_JANELA = 30
+    const JANELA_MS = 60 * 1000
 
     // --- proteção de origem -------------------------------------------
-    const origem = requisição.headers.get('Origin') || requisição.headers.get('Referer') || ''
-    const hostBackend = requisição.host
+    // header (singular) é o nome exposto pela JSVM; `.get` sobre ele funciona.
+    const origem = e.request.header.get('Origin') || e.request.header.get('Referer') || ''
+    const hostBackend = e.request.host
     if (
       origem &&
       !origem.includes(hostBackend) &&
@@ -32,17 +42,26 @@ routerAdd(
       throw new BadRequestError('origem não permitida')
     }
 
-    // --- rate limit básico (em memória, por IP) ------------------------
-    const ip = requisição.remoteAddr().split(':')[0]
+    // --- rate limit básico (em memória, por IP, via $app.store) --------
+    let ip = 'desconhecido'
+    try {
+      ip = e.remoteIP() || 'desconhecido'
+    } catch (_) {
+      ip = 'desconhecido'
+    }
     const agora = Date.now()
-    const janela = 60 * 1000
-    const limite = 30
-    if (!chamadasPorIp[ip]) chamadasPorIp[ip] = []
-    chamadasPorIp[ip] = chamadasPorIp[ip].filter((t) => agora - t < janela)
-    if (chamadasPorIp[ip].length >= limite) {
+    const loja = $app.store()
+    const bruto = loja.get('serviceTokenChamadasPorIp') || {}
+    // o store devolve objetos Go (TygojaDict): normaliza para JS de verdade
+    const porIp = JSON.parse(JSON.stringify(bruto))
+    const lista = Array.isArray(porIp[ip]) ? porIp[ip] : []
+    const vivas = lista.filter((t) => agora - t < JANELA_MS)
+    if (vivas.length >= LIMITE_POR_JANELA) {
       throw new TooManyRequestsError('muitas requisições')
     }
-    chamadasPorIp[ip].push(agora)
+    vivas.push(agora)
+    porIp[ip] = vivas
+    loja.set('serviceTokenChamadasPorIp', porIp)
 
     // --- resolve o usuário de serviço internamente ---------------------
     let record
