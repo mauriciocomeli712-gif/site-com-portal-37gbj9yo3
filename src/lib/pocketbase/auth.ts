@@ -11,8 +11,10 @@ import pb from '@/lib/pocketbase/client'
  * PATCH em registro existente devolve 404 "The requested resource wasn't
  * found" (o PocketBase esconde o registro quando a regra de update falha).
  *
- * A sessão de serviço usa o usuário auth semeado pela migration 0001
- * (admin@solar.demo / Solar@2025) e fica no localStorage para sobreviver ao F5.
+ * A sessão de serviço vem da rota do servidor /backend/v1/service-token
+ * (pocketbase/hooks/service-token.pb.js): o hook resolve o usuário de serviço
+ * internamente e devolve { token, modelo } — nenhuma credencial mora no
+ * bundle do front. Fica no localStorage para sobreviver ao F5.
  */
 
 const CHAVE_TOKEN_PB = 'solar-pb-token'
@@ -48,25 +50,41 @@ async function tokenValido(): Promise<boolean> {
  */
 export const MENSAGEM_SESSAO_EXPIRADA = 'Sessão expirada — faça login novamente'
 
+/**
+ * Pede um token de serviço ao servidor. O hook resolve o usuário de serviço
+ * internamente (sem senha vinda do cliente) e devolve { token, modelo }.
+ */
+async function tokenDeServico(): Promise<{ token: string; modelo: RecordModel }> {
+  const base = (import.meta.env.VITE_POCKETBASE_URL || '').replace(/\/+$/, '')
+  const resposta = await fetch(`${base}/backend/v1/service-token`, { method: 'POST' })
+  if (!resposta.ok) {
+    throw new Error(`rota de serviço respondeu ${resposta.status}`)
+  }
+  const dados = (await resposta.json()) as { token: string; modelo: RecordModel }
+  if (!dados?.token || !dados?.modelo) {
+    throw new Error('resposta do serviço sem token')
+  }
+  return { token: dados.token, modelo: dados.modelo }
+}
+
 export async function garantirAuthPb(): Promise<void> {
   if (pb.authStore.isValid) return
   if (await tokenValido()) return
   try {
-    await pb
+    const { token, modelo } = await tokenDeServico()
+    pb.authStore.save(token, modelo)
+    localStorage.setItem(CHAVE_TOKEN_PB, JSON.stringify({ token, modelo }))
+    void pb
       .collection('users')
-      .authWithPassword('admin@solar.demo', 'Solar@2025', { autoRefreshThreshold: 60 * 30 })
+      .authRefresh()
+      .catch(() => undefined)
   } catch {
-    // reautenticação recusada: a mensagem genérica do PocketBase ("Failed to authenticate.")
-    // não diz ao usuário o que fazer; trocamos por instrução clara
+    // rota de serviço falhou (rede/erro do servidor): descarta o resto da
+    // sessão para não deixar token velho e devolve instrução clara
     pb.authStore.clear()
     localStorage.removeItem(CHAVE_TOKEN_PB)
     throw new Error(MENSAGEM_SESSAO_EXPIRADA)
   }
-  localStorage.setItem(
-    CHAVE_TOKEN_PB,
-    JSON.stringify({ token: pb.authStore.token, modelo: pb.authStore.model }),
-  )
-  void pb.collection('users').authRefresh()
 }
 
 /**
