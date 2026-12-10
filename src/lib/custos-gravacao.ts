@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { garantirAuthPb, MENSAGEM_SESSAO_EXPIRADA, renovarSessaoPb } from '@/lib/pocketbase/auth'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 
 /**
@@ -48,13 +49,36 @@ export const ehRateLimit = (erro: unknown): boolean => {
 const mensagemDoErro = (erro: unknown): string =>
   erro instanceof Error && erro.message ? erro.message : 'falha ao gravar'
 
+/**
+ * Recusa de autenticação do PocketBase: 401/403, PATCH/DELETE anônimo (404 com a
+ * sessão expirada) ou a mensagem "Failed to authenticate".
+ */
+export const ehErroSessao = (erro: unknown): boolean => {
+  const status = (erro as { status?: number } | null)?.status
+  if (status === 401 || status === 403 || status === 404) return true
+  const mensagem = erro instanceof Error ? erro.message : String(erro ?? '')
+  return /failed to authenticate|unauthori[sz]ed|not authorized|requires valid/i.test(mensagem)
+}
+
+/** Recusa forte de autenticação (sem contar 404, que pode ser registro inexistente). */
+const ehRecusaDeSessao = (erro: unknown): boolean => {
+  const status = (erro as { status?: number } | null)?.status
+  if (status === 401 || status === 403) return true
+  const mensagem = erro instanceof Error ? erro.message : String(erro ?? '')
+  return /failed to authenticate|unauthori[sz]ed|not authorized|requires valid/i.test(mensagem)
+}
+
 /** Uma linha: tenta gravar o custo (e o histórico), retentando com backoff só em 429. */
 const gravarUm = async <T extends CustoGravavel>(
   item: T,
 ): Promise<{ ok: boolean; erro?: unknown }> => {
   let ultimo: unknown
+  let reautenticou = false
   for (let tentativa = 1; tentativa <= TENTATIVAS_MAX; tentativa += 1) {
     try {
+      // sessão antes de cada escrita: se o servidor já não aceita o token, a
+      // recusa cai no catch abaixo e reautenticamos
+      await garantirAuthPb()
       // leitura do custo anterior e do PATCH na MESMA iteração: se uma linha
       // esgotar as tentativas com 429, NENHUM histórico dela é gravado
       // (o banco continua com o custo antigo) — sem linhas "fantasma"
@@ -65,6 +89,25 @@ const gravarUm = async <T extends CustoGravavel>(
       return { ok: true }
     } catch (erro) {
       ultimo = erro
+      // sessão já reportada como expirada: não há o que retentar
+      if (mensagemDoErro(erro) === MENSAGEM_SESSAO_EXPIRADA) break
+      if (ehErroSessao(erro)) {
+        if (reautenticou) {
+          // a sessão nova também foi recusada: 401/403 ou falha de login → mensagem clara;
+          // 404 depois de reautenticar é o registro mesmo que não existe (erro original)
+          if (!ehRecusaDeSessao(erro)) break
+          ultimo = new Error(MENSAGEM_SESSAO_EXPIRADA)
+          break
+        }
+        reautenticou = true
+        try {
+          await renovarSessaoPb()
+        } catch (erroSessao) {
+          ultimo = erroSessao
+          break
+        }
+        continue
+      }
       if (!ehRateLimit(erro) || tentativa === TENTATIVAS_MAX) break
       await esperar(1000 * 2 ** (tentativa - 1))
     }

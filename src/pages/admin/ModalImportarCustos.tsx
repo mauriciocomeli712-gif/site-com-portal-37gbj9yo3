@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, X } from 'lucide-react'
-import { garantirAuthPb } from '@/lib/pocketbase/auth'
+import { garantirAuthPb, MENSAGEM_SESSAO_EXPIRADA } from '@/lib/pocketbase/auth'
 import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import { normaliza } from '@/lib/format'
 import { gravarCustos } from '@/lib/custos-gravacao'
@@ -290,7 +290,8 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
       })
       setEtapa('resultado')
     } catch (e) {
-      setErro(`Falha na importação: ${e instanceof Error ? e.message : 'erro desconhecido'}`)
+      const msg = e instanceof Error ? e.message : 'erro desconhecido'
+      setErro(msg === MENSAGEM_SESSAO_EXPIRADA ? msg : `Falha na importação: ${msg}`)
       setEtapa('confirmar')
     } finally {
       executandoRef.current = false
@@ -321,7 +322,8 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
       })
       setEtapa('resultado')
     } catch (e) {
-      setErro(`Falha ao tentar novamente: ${e instanceof Error ? e.message : 'erro desconhecido'}`)
+      const msg = e instanceof Error ? e.message : 'erro desconhecido'
+      setErro(msg === MENSAGEM_SESSAO_EXPIRADA ? msg : `Falha ao tentar novamente: ${msg}`)
       setEtapa('resultado')
     } finally {
       executandoRef.current = false

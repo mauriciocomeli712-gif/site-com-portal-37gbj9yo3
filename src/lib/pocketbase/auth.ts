@@ -46,15 +46,35 @@ async function tokenValido(): Promise<boolean> {
  * pontos de escrita (SolarStore.atualizarBanco/sincronizar, uploads, importação
  * CSV). Barata quando já autenticado (uma checagem local do authStore).
  */
+export const MENSAGEM_SESSAO_EXPIRADA = 'Sessão expirada — faça login novamente'
+
 export async function garantirAuthPb(): Promise<void> {
   if (pb.authStore.isValid) return
   if (await tokenValido()) return
-  await pb
-    .collection('users')
-    .authWithPassword('admin@solar.demo', 'Solar@2025', { autoRefreshThreshold: 60 * 30 })
+  try {
+    await pb
+      .collection('users')
+      .authWithPassword('admin@solar.demo', 'Solar@2025', { autoRefreshThreshold: 60 * 30 })
+  } catch {
+    // reautenticação recusada: a mensagem genérica do PocketBase ("Failed to authenticate.")
+    // não diz ao usuário o que fazer; trocamos por instrução clara
+    pb.authStore.clear()
+    localStorage.removeItem(CHAVE_TOKEN_PB)
+    throw new Error(MENSAGEM_SESSAO_EXPIRADA)
+  }
   localStorage.setItem(
     CHAVE_TOKEN_PB,
     JSON.stringify({ token: pb.authStore.token, modelo: pb.authStore.model }),
   )
   void pb.collection('users').authRefresh()
+}
+
+/**
+ * Descarta a sessão atual (inclusive a salva) e autentica de novo. Usado quando
+ * o servidor recusa uma gravação por autenticação, mesmo com o token parecendo válido.
+ */
+export async function renovarSessaoPb(): Promise<void> {
+  pb.authStore.clear()
+  localStorage.removeItem(CHAVE_TOKEN_PB)
+  await garantirAuthPb()
 }
