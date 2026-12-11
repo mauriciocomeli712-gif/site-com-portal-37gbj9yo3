@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react'
 import pb from '@/lib/pocketbase/client'
-import { carregarTudo, type SolarData } from '@/lib/pb-data'
+import { carregarTudo, carregarProdutosEGrupos, type SolarData } from '@/lib/pb-data'
+import { lerCacheBanco, salvarCacheBanco } from '@/store/cache-banco'
 import { chaveCodigo, ehViolacaoCodigoUnico, produtosPorCodigo } from '@/lib/duplicidade'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
@@ -358,11 +359,72 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     await filaSincronizacao.current
   }, [indexar])
 
+  /**
+   * Revalida por FASES, sem bloquear o desenho: produtos e grupos primeiro
+   * (é o que a home e a página de categoria mostram), o resto logo depois.
+   * Cada fase entra na MESMA fila das gravações e grava o cache quando fecha.
+   */
+  const revalidarEmFases = useCallback(async () => {
+    const aplicar = (dados: SolarData) => {
+      indexar(dados)
+      const novo = bancoDe(dados)
+      bancoRef.current = novo
+      setBanco(novo)
+    }
+    try {
+      // fase 1: catálogo (produtos + grupos) — desbloqueia a navegação.
+      // MESCLA com o que já está desenhado (cache): a fase 1 não lê as
+      // coleções secundárias (clientes, documentos…), e substitui-las por
+      // vazio apagaria listas que o cache acabou de mostrar.
+      const parcial = await carregarProdutosEGrupos()
+      const atual = bancoRef.current
+      aplicar({
+        ...parcial,
+        clientes: parcial.clientes.length ? parcial.clientes : atual.clientes,
+        vendedores: parcial.vendedores.length ? parcial.vendedores : atual.vendedores,
+        politicas: parcial.politicas.length ? parcial.politicas : atual.politicas,
+        condicoes: parcial.condicoes.length ? parcial.condicoes : atual.condicoes,
+        documentos: parcial.documentos.length ? parcial.documentos : atual.documentos,
+        leads: parcial.leads.length ? parcial.leads : atual.leads,
+        notificacoes: parcial.notificacoes.length ? parcial.notificacoes : atual.notificacoes,
+        avisos: parcial.avisos.length ? parcial.avisos : atual.avisos,
+      })
+      salvarCacheBanco(bancoRef.current, configIdRef.current)
+    } catch (e) {
+      // só reporta se AINDA não há nada desenhado (cache era vazio/inexistente)
+      if (!bancoRef.current.produtos.length) setErro(getErrorMessage(e))
+    }
+    try {
+      // fase 2: o resto das coleções
+      const tudo = await carregarTudo()
+      aplicar(tudo)
+      salvarCacheBanco(bancoRef.current, configIdRef.current)
+    } catch (e) {
+      console.warn('Falha ao revalidar coleções secundárias:', e)
+    }
+  }, [indexar])
+
   useEffect(() => {
-    recarregar()
-      .catch((e) => setErro(getErrorMessage(e)))
-      .finally(() => setCarregando(false))
-  }, [recarregar])
+    let ativo = true
+    // 1) desenha JÁ a partir do cache local, se houver
+    const cache = lerCacheBanco()
+    if (cache) {
+      indexar({ ...(cache.banco as unknown as SolarData), configId: cache.configId })
+      bancoRef.current = cache.banco
+      setBanco(cache.banco)
+      setCarregando(false)
+    }
+    // 2) revalida por trás, em fases, sem bloquear a tela
+    revalidarEmFases()
+      .catch(() => undefined)
+      .finally(() => {
+        if (ativo) setCarregando(false)
+      })
+    return () => {
+      ativo = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const login = useCallback<ContextoSolar['login']>(
     async (usuario, senha, lembrar = false) => {

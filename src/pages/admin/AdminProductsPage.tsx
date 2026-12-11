@@ -32,6 +32,7 @@ import {
   mensagemCodigoDuplicado,
 } from '@/lib/duplicidade'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
+import { urlImagemProduto } from '@/lib/imagens-produto'
 import { useSolar } from '@/store/SolarStore'
 import FiltrosAvancadosProdutos, {
   aplicarFiltrosAvancados,

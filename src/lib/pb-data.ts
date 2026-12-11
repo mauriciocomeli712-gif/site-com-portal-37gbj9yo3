@@ -415,3 +415,50 @@ export async function carregarTudo(): Promise<SolarData> {
 }
 
 export type SolarDataComId = SolarData
+
+/**
+ * Carrega SÓ o catálogo (produtos + grupos de produtos) — fase 1 da
+ * revalidação em fases do boot: é o que a home e a página de categoria
+ * mostram, e é o que mais demora (produtos paginados em ~1000 itens).
+ * As demais coleções seguem na fase 2 (carregarTudo).
+ */
+export async function carregarProdutosEGrupos(): Promise<SolarData> {
+  const [produtos, gruposFilhos, tabelas, configRegistros] = await Promise.all([
+    lista('produtos', mapearProduto, undefined, '-created'),
+    lista('gruposFilhos', mapearGrupo, undefined, 'ordemExibicao'),
+    lista('tabelasPreco', mapearTabelaPreco, undefined, 'ordem'),
+    pb.collection('configuracoesSite').getList(1, 1),
+  ])
+  const configRegistro = configRegistros.items[0]
+  return {
+    produtos,
+    gruposFilhos,
+    tabelas,
+    configuracoes: configRegistro
+      ? mapearConfiguracoes(configRegistro)
+      : ({
+          nomeFantasia: 'Solar Atacado da Construção',
+          corPrimaria: '#0F2A47',
+          corAcento: '#EA580C',
+          margemMinima: 15,
+          pisoNegociacaoPercentual: 8,
+          limiteBonificacao: 1500,
+          diasSemCompra: 60,
+        } as Configuracoes),
+    sequencias: {
+      orcamento: numero(configRegistro?.sequenciaOrcamento, 0),
+      pedido: numero(configRegistro?.sequenciaPedido, 0),
+      bonificacao: numero(configRegistro?.sequenciaBonificacao, 0),
+    },
+    // faltam as coleções secundárias: vazias aqui, preenchidas na fase 2
+    clientes: [],
+    vendedores: [],
+    politicas: [],
+    condicoes: [],
+    documentos: [],
+    leads: [],
+    notificacoes: [],
+    avisos: [],
+    configId: configRegistro?.id,
+  }
+}
