@@ -9,7 +9,12 @@ import {
   type ReactNode,
 } from 'react'
 import pb from '@/lib/pocketbase/client'
-import { carregarTudo, carregarProdutosEGrupos, type SolarData } from '@/lib/pb-data'
+import {
+  carregarTudo,
+  carregarProdutosEGrupos,
+  carregarSecundarias,
+  type SolarData,
+} from '@/lib/pb-data'
 import { lerCacheBanco, salvarCacheBanco } from '@/store/cache-banco'
 import { agendarEscritaCache } from '@/store/cache-escrita'
 import { chaveCodigo, ehViolacaoCodigoUnico, produtosPorCodigo } from '@/lib/duplicidade'
@@ -429,16 +434,17 @@ export function SolarProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let ativo = true
-    // 1) desenha JÁ a partir do cache local, se houver
-    const cache = lerCacheBanco()
-    if (cache) {
-      indexar({ ...(cache.banco as unknown as SolarData), configId: cache.configId })
-      bancoRef.current = cache.banco
-      setBanco(cache.banco)
-      comCacheRef.current = true
-      setCarregando(false)
-    }
-    // 2) revalida por trás, em fases, sem bloquear a tela
+    // NADA é re-aplicado aqui: o cache já alimentou o useState ANTES do
+    // primeiro paint (cacheBoot, lá em cima) — um segundo setBanco pós-paint
+    // redesenhava todo o shell e colidia com o tradutor do navegador
+    // (bug da logo remontando, v0.0.97). A indexação dos ids conhecidos
+    // também já partiu do cache (abaixo). Só falta revalidar.
+    indexar({
+      ...(bancoRef.current as unknown as SolarData),
+      configId: cacheBootRef.current?.configId,
+    })
+    if (cacheBootRef.current) comCacheRef.current = true
+    // revalida por trás, em fases, sem bloquear a tela
     revalidarEmFases()
       .catch(() => undefined)
       .finally(() => {

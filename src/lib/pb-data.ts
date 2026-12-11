@@ -468,7 +468,7 @@ export async function carregarSecundarias(): Promise<SolarData> {
     notificacoes,
     avisos,
     tabelas,
-    configuracoes: configRegistro ? mapearConfiguracoes(configRegistro) : VAZIAS,
+    configuracoes: configRegistro ? mapearConfiguracoes(configRegistro) : CONFIGURACOES_VAZIAS,
     sequencias: {
       orcamento: numero(configRegistro?.sequenciaOrcamento, 0),
       pedido: numero(configRegistro?.sequenciaPedido, 0),
