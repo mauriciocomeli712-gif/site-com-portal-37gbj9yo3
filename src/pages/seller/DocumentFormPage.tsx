@@ -15,6 +15,7 @@ import { calcularAcrescimo, percentualAcrescimo, rotuloAcrescimo } from '@/lib/a
 import { violacoesTetoDesconto } from '@/lib/tabelaItem'
 import { diferencasDocumento, diferencasItens } from '@/lib/aprovacao'
 import { mensagemErro, produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
+import { urlImagemProduto } from '@/lib/imagens-produto'
 import type { ItemDocumento, TipoDocumento } from '@/types'
 
 export default function DocumentFormPage({
@@ -491,8 +492,12 @@ export default function DocumentFormPage({
                       className="flex w-full items-center gap-3 border-b px-4 py-3 text-left hover:bg-slate-50"
                     >
                       <img
-                        src={produto.imagem}
+                        src={urlImagemProduto(produto, true)}
                         alt=""
+                        loading="lazy"
+                        decoding="async"
+                        width={40}
+                        height={40}
                         className="h-10 w-10 flex-none rounded border object-cover"
                       />
                       <span className="min-w-0 flex-1">

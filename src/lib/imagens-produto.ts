@@ -24,7 +24,7 @@ export const temArquivoImagem = (
  * quando disponível) ou, na falta dele, a URL externa original (fallback).
  */
 export const urlImagemProduto = (
-  produto: Pick<Produto, 'imagemArquivo' | 'imagem'> & {
+  produto: Pick<Produto, 'imagemArquivo' | 'imagem' | 'imagemUrl'> & {
     id?: string
     imagemThumbUrl?: string
   },

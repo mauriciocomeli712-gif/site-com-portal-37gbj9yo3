@@ -3,13 +3,14 @@ import { Link, useParams } from 'react-router-dom'
 import { ChevronRight, MessageCircle, PackageCheck, Scale, Tag } from 'lucide-react'
 import { ProductCarousel } from '@/components/ProductCarousel'
 import { linkWhatsapp, useSolar } from '@/store/SolarStore'
+import { urlImagemProduto } from '@/lib/imagens-produto'
 import { slug } from '@/lib/format'
 
 export default function ProductPage() {
   const { codigo } = useParams()
   const { banco } = useSolar()
   const produto = banco.produtos.find((item) => item.codigo === codigo && item.ativo)
-  const [imagem, setImagem] = useState(produto?.imagem ?? '')
+  const [imagem, setImagem] = useState(produto ? urlImagemProduto(produto) : '')
   if (!produto)
     return (
       <div className="mx-auto max-w-3xl px-4 py-24 text-center">
@@ -47,28 +48,34 @@ export default function ProductPage() {
         <div className="grid gap-4 sm:grid-cols-[88px_1fr]">
           <div className="order-2 flex gap-3 sm:order-1 sm:flex-col">
             <button
-              onClick={() => setImagem(produto.imagem)}
+              onClick={() => setImagem(urlImagemProduto(produto))}
               className="aspect-square w-20 overflow-hidden rounded-lg border-2 border-[var(--brand-accent)]"
             >
               <img
-                src={produto.imagem}
+                src={urlImagemProduto(produto)}
                 alt="Miniatura principal"
                 className="h-full w-full object-cover"
               />
             </button>
             <button
-              onClick={() => setImagem(produto.imagem)}
+              onClick={() => setImagem(urlImagemProduto(produto))}
               className="aspect-square w-20 overflow-hidden rounded-lg border"
             >
               <img
-                src={produto.imagem}
+                src={urlImagemProduto(produto)}
                 alt="Miniatura alternativa"
                 className="h-full w-full object-cover opacity-75"
               />
             </button>
           </div>
           <div className="order-1 aspect-square overflow-hidden rounded-lg bg-slate-50 sm:order-2">
-            <img src={imagem} alt={produto.descricao} className="h-full w-full object-cover" />
+            <img
+              src={imagem}
+              alt={produto.descricao}
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover"
+            />
           </div>
         </div>
         <div className="flex flex-col justify-center">

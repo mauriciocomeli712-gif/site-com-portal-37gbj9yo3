@@ -803,9 +803,13 @@ export default function AdminProductsPage() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <img
-                        src={item.imagem}
+                        src={urlImagemProduto(item, true)}
                         alt=""
-                        className="h-11 w-11 flex-none rounded border object-cover"
+                        loading="lazy"
+                        decoding="async"
+                        width={44}
+                        height={44}
+                        className="h-11 w-11 flex-none rounded border bg-slate-100 object-cover"
                       />
                       <div>
                         <strong className="text-brand">{item.codigo}</strong>

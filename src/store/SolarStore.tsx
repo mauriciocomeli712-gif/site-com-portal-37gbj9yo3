@@ -986,6 +986,22 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     [recarregar],
   )
 
+  /** Upload nativo do PocketBase: FormData no campo file `imagemArquivo`; null limpa. */
+  const salvarImagemProduto = useCallback<ContextoSolar['salvarImagemProduto']>(
+    async (produtoId, arquivo) => {
+      await garantirAuthPb()
+      if (arquivo) {
+        const form = new FormData()
+        form.append('imagemArquivo', arquivo)
+        await pb.collection('produtos').update(produtoId, form)
+      } else {
+        await pb.collection('produtos').update(produtoId, { imagemArquivo: null })
+      }
+      await recarregar()
+    },
+    [recarregar],
+  )
+
   const notificarDocumento = useCallback<ContextoSolar['notificarDocumento']>(
     async (id, tipoEvento = 'manual') => {
       const origem = bancoRef.current
@@ -1041,6 +1057,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       excluirTabelaPreco,
       salvarLogo,
       salvarImagemGrupo,
+      salvarImagemProduto,
     }),
     [
       banco,
@@ -1067,6 +1084,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       excluirTabelaPreco,
       salvarLogo,
       salvarImagemGrupo,
+      salvarImagemProduto,
     ],
   )
 
