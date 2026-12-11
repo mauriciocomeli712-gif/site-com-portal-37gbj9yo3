@@ -137,6 +137,8 @@ export interface TabelaPreco {
   legado?: string
 }
 
+export type ModoAcrescimoFinanceiro = 'fixo' | 'mensal'
+
 export interface CondicaoPagamento {
   id: string
   nome: string
@@ -145,6 +147,10 @@ export interface CondicaoPagamento {
   descontoPercentual: number
   ativo: boolean
   observacoes: string
+  /** Acréscimo financeiro da condição: percentual aplicado no total do pedido. 0/ausente = sem acréscimo. */
+  acrescimoPercentual?: number
+  /** fixo = % no pedido; mensal = % ao mês, meses = teto(prazoDias/30), mínimo 1. */
+  acrescimoModo?: ModoAcrescimoFinanceiro
 }
 
 export interface ItemDocumento {
@@ -210,6 +216,20 @@ export interface Documento {
   mensagemGestor?: string
   /** Snapshot item a item das alterações do gestor (qtde, preço, prazo, desconto/acréscimo). */
   alteracoesGestor?: AlteracaoGestor[]
+  /** Snapshot do acréscimo financeiro usado na emissão (não muda se a condição mudar depois). */
+  acrescimoFinanceiro?: AcrescimoFinanceiroDocumento
+}
+
+/** Snapshot gravado no documento do acréscimo financeiro aplicado. */
+export interface AcrescimoFinanceiroDocumento {
+  /** Nome da condição de pagamento no momento da emissão (para exibirem o rótulo). */
+  condicaoNome?: string
+  percentual: number
+  modo: ModoAcrescimoFinanceiro
+  /** Valor em R$ efetivamente somado ao total. */
+  valor: number
+  /** Só no modo mensal: meses considerados (teto(prazo/30), mínimo 1). */
+  meses?: number
 }
 
 /** Uma alteração registrada do gestor num documento (antes → depois). */

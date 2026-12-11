@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-10T14:13:35.911Z",
+  "generatedAt": "2026-12-11T12:58:08.980Z",
   "collections": [
     {
       "name": "users",
@@ -606,6 +606,19 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "acrescimoPercentual",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "acrescimoModo",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["fixo", "mensal"]
         }
       ],
       "indexes": []
@@ -969,6 +982,12 @@
         },
         {
           "name": "alteracoesGestor",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "acrescimoFinanceiro",
           "type": "json",
           "required": false,
           "system": false

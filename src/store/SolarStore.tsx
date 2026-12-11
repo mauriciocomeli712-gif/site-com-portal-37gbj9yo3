@@ -91,6 +91,7 @@ const payloadDe = (colecao: NomeColecao, item: Registro): Registro => {
     copia.itens = jsonTexto(item.itens) ?? '[]'
     copia.comissaoSnapshot = jsonTexto(item.comissaoSnapshot)
     copia.alteracoesGestor = jsonTexto(item.alteracoesGestor)
+    copia.acrescimoFinanceiro = jsonTexto(item.acrescimoFinanceiro)
   }
   if (colecao === 'tabelasPreco') {
     copia.faixas = jsonTexto(item.faixas) ?? '[]'
@@ -640,6 +641,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         observacoes: dados.observacoes ?? '',
         justificativa: dados.justificativa,
         origemBonificacao: dados.origemBonificacao,
+        acrescimoFinanceiro: dados.acrescimoFinanceiro,
       }
       rascunho.documentos.unshift(doc)
       rascunho.sequencias[dados.tipo] = (rascunho.sequencias[dados.tipo] ?? 0) + 1

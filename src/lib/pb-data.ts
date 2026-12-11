@@ -220,6 +220,10 @@ export const mapearCondicao = (r: RecordModel): CondicaoPagamento => ({
   descontoPercentual: numero(r.descontoPercentual),
   ativo: bool(r.ativo, true),
   observacoes: texto(r.observacoes),
+  // acréscimo financeiro (0/ausente = sem acréscimo; 'fixo' quando vazio =
+  // comportamento de condição sem modo configurado — não soma no mensal)
+  acrescimoPercentual: r.acrescimoPercentual == null ? 0 : numero(r.acrescimoPercentual),
+  acrescimoModo: (texto(r.acrescimoModo) || 'fixo') as CondicaoPagamento['acrescimoModo'],
 })
 
 export const mapearDocumento = (r: RecordModel): Documento => ({
@@ -250,6 +254,9 @@ export const mapearDocumento = (r: RecordModel): Documento => ({
   mensagemGestor: texto(r.mensagemGestor) || undefined,
   // snapshot item a item das alterações do gestor (qtde, preço, prazo, totais)
   alteracoesGestor: json<Documento['alteracoesGestor']>(r.alteracoesGestor, undefined) || undefined,
+  // snapshot do acréscimo financeiro aplicado na emissão (json já parseado)
+  acrescimoFinanceiro:
+    json<Documento['acrescimoFinanceiro']>(r.acrescimoFinanceiro, undefined) || undefined,
 })
 
 export const mapearLead = (r: RecordModel): Lead => ({
