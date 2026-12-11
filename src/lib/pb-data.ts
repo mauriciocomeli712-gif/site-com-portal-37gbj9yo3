@@ -131,6 +131,14 @@ export const mapearProduto = (r: RecordModel): Produto => ({
   grupoPai: texto(r.grupoPai),
   grupoFilho: texto(r.grupoFilho),
   imagem: texto(r.imagem),
+  // imagemArquivo é campo file nativo (foto hospedada no nosso banco). Expo-la
+  // como URL pública + thumb 320px (listagens); `imagem` (URL externa) segue
+  // como fallback quando não há arquivo — ver lib/imagens-produto.ts.
+  imagemArquivo: r.imagemArquivo ? String(r.imagemArquivo) : undefined,
+  imagemUrl: r.imagemArquivo ? pb.files.getURL(r, String(r.imagemArquivo)) : undefined,
+  imagemThumbUrl: r.imagemArquivo
+    ? pb.files.getURL(r, String(r.imagemArquivo), { thumb: '320x0' })
+    : undefined,
   ativo: bool(r.ativo, true),
   criadoEm: dataIso(r.criadoEm ?? r.created),
 })

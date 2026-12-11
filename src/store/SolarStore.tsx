@@ -100,8 +100,12 @@ const payloadDe = (colecao: NomeColecao, item: Registro): Registro => {
   if (colecao === 'politicasComissao') copia.percTabelas = jsonTexto(item.percTabelas) ?? '{}'
   // campos derivados (URLs resolvidas) não existem nas coleções
   delete copia.imagemUrl
+  delete copia.imagemThumbUrl
   delete copia.logo
   delete copia.logoArquivo
+  // imagemArquivo é campo FILE nativo de produtos: nunca no payload de texto
+  // (a gravação do arquivo vai pelo salvarImagemProduto, mesmo padrão da logo)
+  if (colecao === 'produtos') delete copia.imagemArquivo
   return copia
 }
 
@@ -283,6 +287,8 @@ interface ContextoSolar {
   salvarLogo: (arquivo: File | null) => Promise<void>
   /** Envia (ou remove, com null) a imagem de um grupo no campo file `imagem`. */
   salvarImagemGrupo: (grupoId: string, arquivo: File | null) => Promise<void>
+  /** Envia (ou remove, com null) a foto de um produto no campo file `imagemArquivo`. */
+  salvarImagemProduto: (produtoId: string, arquivo: File | null) => Promise<void>
 }
 
 /** Dados da carteira do vendedor logado, prontos para as telas do painel comercial. */

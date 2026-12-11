@@ -33,6 +33,12 @@ export interface Produto {
   grupoPai: string
   grupoFilho: string
   imagem: string
+  /** Nome do arquivo no campo file `imagemArquivo` (foto hospedada no nosso banco). */
+  imagemArquivo?: string
+  /** URL pública do arquivo `imagemArquivo` resolvida contra o PocketBase (fonte preferida). */
+  imagemUrl?: string
+  /** URL do thumb 320x0 do arquivo (listagens — evita baixar a foto inteira). */
+  imagemThumbUrl?: string
   ativo: boolean
   criadoEm: string
 }
