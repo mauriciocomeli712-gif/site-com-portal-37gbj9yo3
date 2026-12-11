@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
+import ModalImportarCondicoes from '@/pages/admin/ModalImportarCondicoes'
 import { id, percentual } from '@/lib/format'
 import { rotuloAcrescimo } from '@/lib/acrescimo'
 import { mensagemErro, useSolar } from '@/store/SolarStore'
@@ -37,8 +38,9 @@ const textoAcrescimoDe = (v: number | undefined): string =>
   v == null ? '' : String(v).replace('.', ',')
 
 export default function AdminConditionsPage() {
-  const { banco, atualizarBanco } = useSolar()
+  const { banco, atualizarBanco, recarregar } = useSolar()
   const [edicao, setEdicao] = useState<CondicaoPagamento | null>(null)
+  const [importacaoAberta, setImportacaoAberta] = useState(false)
   // texto bruto do campo: preservar "2," entre teclas (não coerçar a número a
   // cada digitação — era isso que quebrava a vírgula antes da v0.0.92)
   const [textoAcrescimo, setTextoAcrescimo] = useState('')
@@ -114,15 +116,31 @@ export default function AdminConditionsPage() {
       titulo="Condições de pagamento"
       subtitulo="Prazos, parcelas, descontos, acréscimo financeiro e observações comerciais."
       acao={
-        <button
-          onClick={novaCondicao}
-          className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold"
-        >
-          <Plus className="h-4 w-4" />
-          Nova condição
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setImportacaoAberta(true)}
+            className="flex items-center gap-2 rounded-lg border border-brand/30 bg-white px-4 py-2.5 text-sm font-bold text-brand hover:bg-brand/5"
+          >
+            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+            Importar planilha
+          </button>
+          <button
+            onClick={novaCondicao}
+            className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Nova condição
+          </button>
+        </div>
       }
     >
+      {importacaoAberta && (
+        <ModalImportarCondicoes
+          condicoes={banco.condicoes}
+          onImportado={() => void recarregar()}
+          onFechar={() => setImportacaoAberta(false)}
+        />
+      )}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {banco.condicoes.map((c) => {
           const ac = rotuloAcrescimo(c)
