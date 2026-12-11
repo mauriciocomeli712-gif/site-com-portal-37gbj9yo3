@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T14:41:37.661Z",
+  "generatedAt": "2026-12-11T17:32:14.800Z",
   "collections": [
     {
       "name": "users",
@@ -222,6 +222,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "imagemArquivo",
+          "type": "file",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX `idx_produtos_codigo` ON `produtos` (codigo)"]
