@@ -18,27 +18,69 @@ const vazio: CondicaoPagamento = {
   acrescimoModo: 'fixo',
 }
 
-/** Texto "1,5" → 1.5 (vírgula decimal aceita no acréscimo). */
-const paraNumeroVirgula = (t: string): number => {
-  const v = Number(t.replace(',', '.').replace(/\s/g, ''))
-  return Number.isFinite(v) && v >= 0 ? v : 0
+/**
+ * Texto digitado → número do acréscimo (vírgula decimal aceita): "2,09" → 2.09,
+ * "2.09" → 2.09, "1.234,56" → 1234.56 (ponto como milhar quando há vírgula).
+ * Vazio → 0 (sem acréscimo). Inválido ou negativo → null (mostra validação).
+ */
+export const parseAcrescimo = (t: string): number | null => {
+  const limpo = t.trim().replace(/\s/g, '')
+  if (!limpo) return 0
+  if (!/^[\d.,]+$/.test(limpo)) return null
+  const normalizado = limpo.includes(',') ? limpo.replace(/\./g, '').replace(',', '.') : limpo
+  const v = Number(normalizado)
+  return Number.isFinite(v) && v >= 0 ? v : null
 }
+
+/** Número → texto do input com vírgula decimal ("2.09" → "2,09"). */
+const textoAcrescimoDe = (v: number | undefined): string =>
+  v == null ? '' : String(v).replace('.', ',')
 
 export default function AdminConditionsPage() {
   const { banco, atualizarBanco } = useSolar()
   const [edicao, setEdicao] = useState<CondicaoPagamento | null>(null)
+  // texto bruto do campo: preservar "2," entre teclas (não coerçar a número a
+  // cada digitação — era isso que quebrava a vírgula antes da v0.0.92)
+  const [textoAcrescimo, setTextoAcrescimo] = useState('')
+  const [erroAcrescimo, setErroAcrescimo] = useState('')
+
+  const abrirEdicao = (c: CondicaoPagamento) => {
+    setEdicao(c)
+    setTextoAcrescimo(textoAcrescimoDe(c.acrescimoPercentual))
+    setErroAcrescimo('')
+  }
+  const novaCondicao = () => {
+    setEdicao({ ...vazio, id: id('cp') })
+    setTextoAcrescimo('')
+    setErroAcrescimo('')
+  }
+
+  const alterarTextoAcrescimo = (t: string) => {
+    setTextoAcrescimo(t)
+    if (!edicao) return
+    const v = parseAcrescimo(t)
+    // aceita só valores válidos (não deixa texto inválido entrar no estado),
+    // mas mantém o que foi digitado visível; validação amigável no salvar
+    setEdicao({ ...edicao, acrescimoPercentual: v == null ? 0 : v })
+    setErroAcrescimo(v == null ? 'Valor inválido — use números com vírgula (ex.: 2,09).' : '')
+  }
+
   const salvar = () => {
     if (!edicao?.nome || edicao.parcelas < 1) return alert('Informe nome e ao menos uma parcela.')
-    if ((edicao.acrescimoPercentual ?? 0) < 0) return alert('Acréscimo não pode ser negativo.')
+    const v = parseAcrescimo(textoAcrescimo)
+    if (v == null) {
+      setErroAcrescimo('Valor inválido — use números com vírgula (ex.: 2,09).')
+      return
+    }
+    if (v < 0) return alert('Acréscimo não pode ser negativo.')
     atualizarBanco((r) => {
       const i = r.condicoes.findIndex((c) => c.id === edicao.id)
       const gravar = {
         ...edicao,
+        acrescimoPercentual: v,
         // modo mensal exige prazo: sem prazo não há "meses" para calcular
         acrescimoModo:
-          (edicao.acrescimoPercentual ?? 0) > 0 &&
-          edicao.acrescimoModo === 'mensal' &&
-          edicao.prazoDias <= 0
+          v > 0 && edicao.acrescimoModo === 'mensal' && edicao.prazoDias <= 0
             ? 'fixo'
             : (edicao.acrescimoModo ?? 'fixo'),
       } satisfies CondicaoPagamento
@@ -46,6 +88,8 @@ export default function AdminConditionsPage() {
       else r.condicoes.push(gravar)
     })
     setEdicao(null)
+    setTextoAcrescimo('')
+    setErroAcrescimo('')
   }
   const excluir = async (c: CondicaoPagamento) => {
     if (banco.documentos.some((d) => d.condicaoPagamentoId === c.id))
@@ -71,7 +115,7 @@ export default function AdminConditionsPage() {
       subtitulo="Prazos, parcelas, descontos, acréscimo financeiro e observações comerciais."
       acao={
         <button
-          onClick={() => setEdicao({ ...vazio, id: id('cp') })}
+          onClick={novaCondicao}
           className="btn-accent flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold"
         >
           <Plus className="h-4 w-4" />
@@ -115,10 +159,18 @@ export default function AdminConditionsPage() {
                 {c.observacoes ? ` — ${c.observacoes}` : ''}
               </p>
               <div className="mt-4 flex gap-2">
-                <button onClick={() => setEdicao(c)} className="rounded border p-2 text-brand">
+                <button
+                  onClick={() => abrirEdicao(c)}
+                  className="rounded border p-2 text-brand"
+                  aria-label={`Editar condição ${c.nome}`}
+                >
                   <Pencil className="h-4 w-4" />
                 </button>
-                <button onClick={() => excluir(c)} className="rounded border p-2 text-red-600">
+                <button
+                  onClick={() => excluir(c)}
+                  className="rounded border p-2 text-red-600"
+                  aria-label={`Excluir condição ${c.nome}`}
+                >
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
@@ -167,20 +219,17 @@ export default function AdminConditionsPage() {
                     Percentual (%)
                     <input
                       inputMode="decimal"
-                      placeholder="Ex.: 1,5"
-                      value={
-                        edicao.acrescimoPercentual == null
-                          ? ''
-                          : String(edicao.acrescimoPercentual).replace('.', ',')
-                      }
-                      onChange={(e) =>
-                        setEdicao({
-                          ...edicao,
-                          acrescimoPercentual: paraNumeroVirgula(e.target.value),
-                        })
-                      }
-                      className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                      placeholder="Ex.: 2,09"
+                      value={textoAcrescimo}
+                      onChange={(e) => alterarTextoAcrescimo(e.target.value)}
+                      aria-invalid={!!erroAcrescimo}
+                      className={`mt-2 h-11 w-full rounded-lg border px-3 font-normal ${erroAcrescimo ? 'border-red-400' : ''}`}
                     />
+                    {erroAcrescimo && (
+                      <p className="mt-1 text-xs text-red-600" role="alert">
+                        {erroAcrescimo}
+                      </p>
+                    )}
                   </label>
                   <label className="block text-sm font-semibold">
                     Modo
@@ -200,7 +249,7 @@ export default function AdminConditionsPage() {
                   </label>
                 </div>
                 <p className="mt-2 text-xs text-slate-500">
-                  {(edicao.acrescimoPercentual ?? 0) > 0
+                  {(edicao.acrescimoPercentual ?? 0) > 0 && !erroAcrescimo
                     ? (edicao.acrescimoModo ?? 'fixo') === 'mensal'
                       ? acInvalido
                         ? 'Modo mensal exige prazo em dias (mínimo 30).'
