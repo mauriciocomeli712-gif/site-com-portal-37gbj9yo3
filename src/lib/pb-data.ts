@@ -91,25 +91,32 @@ export const listarTudo = async <T>(
 ): Promise<T[]> => {
   const acumulado: T[] = []
   const vistos = new Set<string>()
-  let pagina = 1
-  // loop de paginação: 200 por página é o máximo permitido
-  for (;;) {
-    const resultado = await pb.collection(colecao).getList(pagina, 200, {
-      filter: filtro,
-      sort: ordenar ? `${ordenar},id` : 'id',
-    })
+  const acumular = (resultado: { items: RecordModel[] }) => {
     for (const item of resultado.items) {
       if (vistos.has(item.id)) continue
       vistos.add(item.id)
       acumulado.push(mapear(item))
     }
-    if (
-      resultado.items.length === 0 ||
-      resultado.items.length < 200 ||
-      acumulado.length >= resultado.totalItems
+  }
+  const opcoes = {
+    filter: filtro,
+    // desempate por id: cada página é determinística (sem buracos/itens repetidos
+    // entre páginas quando registros empatam no sort)
+    sort: ordenar ? `${ordenar},id` : 'id',
+  }
+  // página 1 primeiro: dela sai o total de páginas; as DEMAIS vão em PARALELO
+  // (antes eram em série — ~5 round-trips só o catálogo de produtos atrasava o
+  // primeiro desenho da página de categoria)
+  const primeira = await pb.collection(colecao).getList(1, 200, opcoes)
+  acumular(primeira)
+  const totalPaginas = Math.ceil(primeira.totalItems / 200)
+  if (totalPaginas > 1) {
+    const restantes = await Promise.all(
+      Array.from({ length: totalPaginas - 1 }, (_, i) =>
+        pb.collection(colecao).getList(i + 2, 200, opcoes),
+      ),
     )
-      break
-    pagina += 1
+    for (const pagina of restantes) acumular(pagina)
   }
   return acumulado
 }
@@ -335,6 +342,33 @@ const mapearConfiguracoes = (r: RecordModel): Configuracoes => ({
   diasSemCompra: numero(r.diasSemCompra),
 })
 
+const CONFIGURACOES_VAZIAS: Configuracoes = {
+  nomeFantasia: 'Solar Atacado da Construção',
+  razaoSocial: '',
+  cnpj: '',
+  corPrimaria: '#0F2A47',
+  corAcento: '#EA580C',
+  telefones: '',
+  whatsapp: '',
+  emailGestor: '',
+  endereco: '',
+  numero: '',
+  bairro: '',
+  cidade: '',
+  uf: '',
+  cep: '',
+  heroTitulo: '',
+  heroSubtitulo: '',
+  instagram: '',
+  facebook: '',
+  avisoTopo: '',
+  textoRodape: '',
+  margemMinima: 15,
+  pisoNegociacaoPercentual: 8,
+  limiteBonificacao: 1500,
+  diasSemCompra: 60,
+}
+
 /** Carrega tudo que o portal usa em chamadas paginadas paralelas. */
 export async function carregarTudo(): Promise<SolarData> {
   const [
@@ -377,34 +411,7 @@ export async function carregarTudo(): Promise<SolarData> {
     leads,
     notificacoes,
     avisos,
-    configuracoes: configRegistro
-      ? mapearConfiguracoes(configRegistro)
-      : ({
-          nomeFantasia: 'Solar Atacado da Construção',
-          razaoSocial: '',
-          cnpj: '',
-          corPrimaria: '#0F2A47',
-          corAcento: '#EA580C',
-          telefones: '',
-          whatsapp: '',
-          emailGestor: '',
-          endereco: '',
-          numero: '',
-          bairro: '',
-          cidade: '',
-          uf: '',
-          cep: '',
-          heroTitulo: '',
-          heroSubtitulo: '',
-          instagram: '',
-          facebook: '',
-          avisoTopo: '',
-          textoRodape: '',
-          margemMinima: 15,
-          pisoNegociacaoPercentual: 8,
-          limiteBonificacao: 1500,
-          diasSemCompra: 60,
-        } as Configuracoes),
+    configuracoes: configRegistro ? mapearConfiguracoes(configRegistro) : CONFIGURACOES_VAZIAS,
     sequencias: {
       orcamento: numero(configRegistro?.sequenciaOrcamento, 0),
       pedido: numero(configRegistro?.sequenciaPedido, 0),
@@ -417,16 +424,74 @@ export async function carregarTudo(): Promise<SolarData> {
 export type SolarDataComId = SolarData
 
 /**
+ * Carrega SÓ as coleções SECUNDÁRIAS (fase 2 da revalidação em fases do boot):
+ * clientes, documentos, tabelas de preço etc. — tudo MENOS o catálogo, que já
+ * veio na fase 1 (carregarProdutosEGrupos). Baixar o catálogo DE NOVO aqui era
+ * o que fazia o boot da v0.0.97 revalidar produtos 2× e a página de categoria
+ * parecer mais lenta que antes do cache.
+ */
+export async function carregarSecundarias(): Promise<SolarData> {
+  const [
+    clientes,
+    vendedores,
+    politicas,
+    condicoes,
+    documentos,
+    leads,
+    notificacoes,
+    avisos,
+    tabelas,
+    configRegistros,
+  ] = await Promise.all([
+    lista('clientes', mapearCliente, undefined, '-created'),
+    lista('vendedores', mapearVendedor, undefined, '-created'),
+    lista('politicasComissao', mapearPolitica, undefined, '-created'),
+    lista('condicoesPagamento', mapearCondicao, undefined, 'prazoDias'),
+    lista('documentos', mapearDocumento, undefined, '-created'),
+    lista('leads', mapearLead, undefined, '-created'),
+    lista('notificacoes', mapearNotificacao, undefined, '-created'),
+    lista('avisos', mapearAviso, undefined, '-created'),
+    lista('tabelasPreco', mapearTabelaPreco, undefined, 'ordem'),
+    pb.collection('configuracoesSite').getList(1, 1),
+  ])
+  const configRegistro = configRegistros.items[0]
+  return {
+    // catálogo NÃO é tocado aqui (o chamador mescla com o que já está desenhado)
+    produtos: [],
+    gruposFilhos: [],
+    clientes,
+    vendedores,
+    politicas,
+    condicoes,
+    documentos,
+    leads,
+    notificacoes,
+    avisos,
+    tabelas,
+    configuracoes: configRegistro ? mapearConfiguracoes(configRegistro) : VAZIAS,
+    sequencias: {
+      orcamento: numero(configRegistro?.sequenciaOrcamento, 0),
+      pedido: numero(configRegistro?.sequenciaPedido, 0),
+      bonificacao: numero(configRegistro?.sequenciaBonificacao, 0),
+    },
+    configId: configRegistro?.id,
+  }
+}
+
+/**
  * Carrega SÓ o catálogo (produtos + grupos de produtos) — fase 1 da
  * revalidação em fases do boot: é o que a home e a página de categoria
  * mostram, e é o que mais demora (produtos paginados em ~1000 itens).
  * As demais coleções seguem na fase 2 (carregarTudo).
  */
-export async function carregarProdutosEGrupos(): Promise<SolarData> {
+export async function carregarProdutosEGrupos(precisaTabelas = true): Promise<SolarData> {
   const [produtos, gruposFilhos, tabelas, configRegistros] = await Promise.all([
     lista('produtos', mapearProduto, undefined, '-created'),
     lista('gruposFilhos', mapearGrupo, undefined, 'ordemExibicao'),
-    lista('tabelasPreco', mapearTabelaPreco, undefined, 'ordem'),
+    // tabelas SÓ na fase 1 quando o cache não as trouxe (primeira visita);
+    // no retorno com cache elas já vieram do localStorage — pular aqui evita
+    // baixar (e renderizar) o catálogo INTEIRO de novo na fase 2
+    precisaTabelas ? lista('tabelasPreco', mapearTabelaPreco, undefined, 'ordem') : [],
     pb.collection('configuracoesSite').getList(1, 1),
   ])
   const configRegistro = configRegistros.items[0]
@@ -434,17 +499,7 @@ export async function carregarProdutosEGrupos(): Promise<SolarData> {
     produtos,
     gruposFilhos,
     tabelas,
-    configuracoes: configRegistro
-      ? mapearConfiguracoes(configRegistro)
-      : ({
-          nomeFantasia: 'Solar Atacado da Construção',
-          corPrimaria: '#0F2A47',
-          corAcento: '#EA580C',
-          margemMinima: 15,
-          pisoNegociacaoPercentual: 8,
-          limiteBonificacao: 1500,
-          diasSemCompra: 60,
-        } as Configuracoes),
+    configuracoes: configRegistro ? mapearConfiguracoes(configRegistro) : CONFIGURACOES_VAZIAS,
     sequencias: {
       orcamento: numero(configRegistro?.sequenciaOrcamento, 0),
       pedido: numero(configRegistro?.sequenciaPedido, 0),

@@ -11,7 +11,18 @@
   </head>
 
   <body class="notranslate">
-    <div id="root" class="notranslate"></div>
+    <!--
+      Blindagem anti-tradutor (bug do insertBefore): o Edge/Chrome traduz
+      nós de TEXTO e, ao fazer isso, MOVE os originais — o React então falha
+      com insertBefore/removeChild. translate="no" + notranslate em TODOS os
+      contêineres estáticos do shell (body, root e o texto do "carregando")
+      impede o tradutor de tocar essas árvores; o SVG da logo é geometria, e
+      o h1 da home usa <tspan>, que o tradutor não rearranja.
+    -->
+    <div id="root" class="notranslate" translate="no">
+      <h1 class="notranslate" translate="no">SOLAR</h1>
+      <p class="notranslate" translate="no">Carregando…</p>
+    </div>
     <!-- @skip-protected: Do not remove. Required for app features. -->
     <script src="https://goskip.dev/skip.js"></script>
     <!-- @skip-protected: Do not remove. App entrypoint. -->

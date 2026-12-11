@@ -21,6 +21,23 @@
 * {
   box-sizing: border-box;
 }
+
+/* Estado pré-React (index.html): skeleton do shell que o tradutor NUNCA
+   traduz (notranslate) e o React substitui na montagem. */
+#root > h1 {
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  color: #3a3a3a;
+  font-size: 2rem;
+  line-height: 1;
+  margin: 0;
+}
+
+#root > p {
+  margin: 0.5rem 0 0;
+  color: #9c9c9c;
+  font-size: 0.875rem;
+}
 html {
   scroll-behavior: smooth;
 }

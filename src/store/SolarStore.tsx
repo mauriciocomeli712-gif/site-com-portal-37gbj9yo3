@@ -11,6 +11,7 @@ import {
 import pb from '@/lib/pocketbase/client'
 import { carregarTudo, carregarProdutosEGrupos, type SolarData } from '@/lib/pb-data'
 import { lerCacheBanco, salvarCacheBanco } from '@/store/cache-banco'
+import { agendarEscritaCache } from '@/store/cache-escrita'
 import { chaveCodigo, ehViolacaoCodigoUnico, produtosPorCodigo } from '@/lib/duplicidade'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
@@ -316,8 +317,15 @@ export interface DadosVendedor {
 const SolarContext = createContext<ContextoSolar | null>(null)
 
 export function SolarProvider({ children }: { children: ReactNode }) {
-  const [banco, setBanco] = useState<SolarDatabase>(bancoVazio)
-  const [carregando, setCarregando] = useState(true)
+  // cache lido UMA vez, ANTES do primeiro paint: com cache, o PRIMEIRO desenho
+  // já sai completo (sem "tela vazia → tela cheia" logo após o paint — redesenho
+  // que trocava todos os textos do shell e colidia com o tradutor do navegador;
+  // além de contar como segunda renderização da categoria, v0.0.97)
+  const cacheBootRef = useRef<ReturnType<typeof lerCacheBanco>>(undefined)
+  if (cacheBootRef.current === undefined) cacheBootRef.current = lerCacheBanco()
+  const cacheBoot = cacheBootRef.current
+  const [banco, setBanco] = useState<SolarDatabase>(() => cacheBoot?.banco ?? bancoVazio())
+  const [carregando, setCarregando] = useState(!cacheBoot)
   const [erro, setErro] = useState<string | null>(null)
   const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao())
   // ids reais do PocketBase por coleção + payload serializado do último estado
@@ -343,6 +351,13 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         new Map(itens.map((i) => [String(i.id), JSON.stringify(payloadDe(colecao, i))])),
       )
     }
+  }, [])
+
+  /** true quando o boot desenhou a partir do cache local (retorno do usuário). */
+  const comCacheRef = useRef(false)
+  /** Posterga a gravação do cache: stringify do banco fora do caminho do paint. */
+  const agendarCache = useCallback(() => {
+    agendarEscritaCache(() => salvarCacheBanco(bancoRef.current, configIdRef.current))
   }, [])
 
   const recarregar = useCallback(async () => {
@@ -376,7 +391,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       // MESCLA com o que já está desenhado (cache): a fase 1 não lê as
       // coleções secundárias (clientes, documentos…), e substitui-las por
       // vazio apagaria listas que o cache acabou de mostrar.
-      const parcial = await carregarProdutosEGrupos()
+      const parcial = await carregarProdutosEGrupos(!comCacheRef.current)
       const atual = bancoRef.current
       aplicar({
         ...parcial,
@@ -389,20 +404,28 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         notificacoes: parcial.notificacoes.length ? parcial.notificacoes : atual.notificacoes,
         avisos: parcial.avisos.length ? parcial.avisos : atual.avisos,
       })
-      salvarCacheBanco(bancoRef.current, configIdRef.current)
+      agendarCache()
     } catch (e) {
       // só reporta se AINDA não há nada desenhado (cache era vazio/inexistente)
       if (!bancoRef.current.produtos.length) setErro(getErrorMessage(e))
     }
     try {
-      // fase 2: o resto das coleções
-      const tudo = await carregarTudo()
-      aplicar(tudo)
-      salvarCacheBanco(bancoRef.current, configIdRef.current)
+      // fase 2: SÓ as coleções secundárias — baixar o catálogo inteiro de
+      // novo aqui (carregarTudo) revalidava produtos 2× e fazia a página de
+      // categoria demorar MAIS que antes do cache (regressão da v0.0.97)
+      const secundarias = await carregarSecundarias()
+      aplicar({
+        ...bancoRef.current,
+        ...secundarias,
+        // fase 2 não derruba o catálogo desenhado se ela falhar parcialmente
+        produtos: bancoRef.current.produtos,
+        gruposFilhos: bancoRef.current.gruposFilhos,
+      })
+      agendarCache()
     } catch (e) {
       console.warn('Falha ao revalidar coleções secundárias:', e)
     }
-  }, [indexar])
+  }, [indexar, agendarCache])
 
   useEffect(() => {
     let ativo = true
@@ -412,6 +435,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       indexar({ ...(cache.banco as unknown as SolarData), configId: cache.configId })
       bancoRef.current = cache.banco
       setBanco(cache.banco)
+      comCacheRef.current = true
       setCarregando(false)
     }
     // 2) revalida por trás, em fases, sem bloquear a tela
