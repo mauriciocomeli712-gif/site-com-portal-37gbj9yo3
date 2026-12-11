@@ -11,6 +11,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { moeda, normaliza, percentual } from '@/lib/format'
 import { orcamentoEditavel } from '@/lib/edicao'
 import { comissaoDoDocumento } from '@/lib/comissao'
+import { calcularAcrescimo, percentualAcrescimo, rotuloAcrescimo } from '@/lib/acrescimo'
 import { violacoesTetoDesconto } from '@/lib/tabelaItem'
 import { diferencasDocumento, diferencasItens } from '@/lib/aprovacao'
 import { mensagemErro, produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
@@ -171,7 +172,18 @@ export default function DocumentFormPage({
     )
 
   const subtotal = itens.reduce((soma, item) => soma + item.total, 0)
-  const total = Math.max(0, subtotal - descontoGeral + acrescimoGeral)
+  // acréscimo financeiro da condição escolhida: % sobre o total APÓS descontos
+  // (fixo = uma vez; mensal = meses = teto(prazoDias/30), boleto 90d = 3 meses).
+  // Condição sem acréscimo (0/ausente): valor 0, nenhuma linha nova e total
+  // igual ao comportamento anterior.
+  const condicaoSelecionada = banco.condicoes.find((item) => item.id === condicaoId)
+  const baseAposDescontos = Math.max(0, subtotal - (bonificacao ? 0 : descontoGeral))
+  const acrescimoFinanceiro = bonificacao
+    ? undefined
+    : calcularAcrescimo(condicaoSelecionada, baseAposDescontos)
+  const valorAcrescimoFinanceiro =
+    acrescimoFinanceiro && acrescimoFinanceiro.percentual > 0 ? acrescimoFinanceiro.valor : 0
+  const total = Math.max(0, subtotal - descontoGeral + acrescimoGeral + valorAcrescimoFinanceiro)
   const abaixoPiso = itens.filter(
     (item) =>
       item.precoNegociado <
@@ -245,6 +257,12 @@ export default function DocumentFormPage({
         subtotal,
         descontoGeral: bonificacao ? 0 : descontoGeral,
         acrescimoGeral: bonificacao ? 0 : acrescimoGeral,
+        // snapshot do acréscimo financeiro (grava no documento; condição sem
+        // acréscimo grava undefined e o total não muda)
+        acrescimoFinanceiro:
+          acrescimoFinanceiro && acrescimoFinanceiro.percentual > 0
+            ? acrescimoFinanceiro
+            : undefined,
         total: bonificacao ? 0 : total,
         observacoes,
         justificativa: justificativa || undefined,
@@ -446,6 +464,11 @@ export default function DocumentFormPage({
                       </option>
                     ))}
                 </select>
+                {condicaoSelecionada && rotuloAcrescimo(condicaoSelecionada) && (
+                  <span className="mt-1 block text-xs font-normal text-amber-700">
+                    Acréscimo financeiro: {rotuloAcrescimo(condicaoSelecionada)}
+                  </span>
+                )}
               </label>
             </div>
           </section>
@@ -728,11 +751,30 @@ export default function DocumentFormPage({
                     <span>Acréscimo</span>
                     <strong>+ {moeda(acrescimoGeral)}</strong>
                   </div>
+                  {valorAcrescimoFinanceiro > 0 && condicaoSelecionada && (
+                    <div className="flex justify-between text-green-700">
+                      <span>
+                        Acréscimo financeiro ({condicaoSelecionada.nome})
+                        <br />
+                        <span className="text-xs font-normal">
+                          {rotuloAcrescimo(condicaoSelecionada)} ={' '}
+                          {percentualAcrescimo(condicaoSelecionada).toFixed(2).replace('.', ',')}%
+                        </span>
+                      </span>
+                      <strong>+ {moeda(valorAcrescimoFinanceiro)}</strong>
+                    </div>
+                  )}
                 </>
               )}
               <div className="border-t pt-4">
                 <div className="flex items-end justify-between">
-                  <span className="font-semibold">{bonificacao ? 'Valor concedido' : 'Total'}</span>
+                  <span className="font-semibold">
+                    {bonificacao
+                      ? 'Valor concedido'
+                      : valorAcrescimoFinanceiro > 0
+                        ? 'Total final (com acréscimo)'
+                        : 'Total'}
+                  </span>
                   <strong className="text-2xl tabular text-brand">
                     {moeda(bonificacao ? valorBonificado : total)}
                   </strong>

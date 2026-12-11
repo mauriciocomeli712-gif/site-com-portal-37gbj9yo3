@@ -60,3 +60,15 @@ const percentualTxt = (v: number): string => {
   const fixado = Math.round(v * 100) / 100
   return `${String(fixado).replace('.', ',')}%`
 }
+
+/**
+ * Rótulo a partir do snapshot gravado no documento (exibição em detalhe/PDF):
+ * usa só os dados da emissão, sem depender da condição atual do cadastro.
+ */
+export const rotuloAcrescimoSnapshot = (snapshot: AcrescimoFinanceiroDocumento): string => {
+  if (!snapshot.percentual || snapshot.percentual <= 0) return ''
+  const pct = `${percentualTxt(snapshot.percentual)}`
+  if (snapshot.modo === 'mensal' && snapshot.meses && snapshot.meses > 1)
+    return `${snapshot.percentual / snapshot.meses > 0 ? percentualTxt(Math.round((snapshot.percentual / snapshot.meses) * 100) / 100) : ''} ao mês (${snapshot.meses} meses = ${pct})`
+  return pct
+}

@@ -9,6 +9,7 @@ import type {
 } from '@/types'
 import { moeda, dataBR } from '@/lib/format'
 import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
+import { rotuloAcrescimoSnapshot } from '@/lib/acrescimo'
 
 const AZUL = [15, 42, 71] as const
 const LARANJA = [234, 88, 12] as const
@@ -337,7 +338,22 @@ export const gerarPdfDocumento = async (
           [string, string, boolean]
         >)
       : []),
-    ['TOTAL', moeda(documento.total), true],
+    ...(documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
+      ? ([
+          [
+            `Acréscimo financeiro${documento.acrescimoFinanceiro.condicaoNome ? ` (${documento.acrescimoFinanceiro.condicaoNome})` : ''} — ${rotuloAcrescimoSnapshot(documento.acrescimoFinanceiro)}`,
+            `+ ${moeda(documento.acrescimoFinanceiro.valor)}`,
+            false,
+          ],
+        ] as Array<[string, string, boolean]>)
+      : []),
+    [
+      documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
+        ? 'TOTAL FINAL (COM ACRÉSCIMO)'
+        : 'TOTAL',
+      moeda(documento.total),
+      true,
+    ],
   ]
   // garante espaço para o bloco de totais + condições antes do rodapé
   const alturaBlocoTotais =

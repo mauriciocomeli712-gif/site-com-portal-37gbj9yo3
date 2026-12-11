@@ -23,6 +23,7 @@ import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
 import type { AlteracaoGestor } from '@/types'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
+import { rotuloAcrescimoSnapshot } from '@/lib/acrescimo'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import type { StatusDocumento } from '@/types'
 
@@ -514,8 +515,27 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
               <span>Acréscimo geral</span>
               <strong>+ {moeda(documento.acrescimoGeral)}</strong>
             </div>
+            {documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0 && (
+              <div className="flex justify-between text-green-700">
+                <span>
+                  Acréscimo financeiro
+                  {documento.acrescimoFinanceiro.condicaoNome
+                    ? ` (${documento.acrescimoFinanceiro.condicaoNome})`
+                    : ''}
+                  <br />
+                  <span className="text-xs font-normal">
+                    {rotuloAcrescimoSnapshot(documento.acrescimoFinanceiro)}
+                  </span>
+                </span>
+                <strong>+ {moeda(documento.acrescimoFinanceiro.valor)}</strong>
+              </div>
+            )}
             <div className="mt-3 flex justify-between border-t pt-3 text-xl text-brand">
-              <span className="font-bold">Total</span>
+              <span className="font-bold">
+                {documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
+                  ? 'Total final (com acréscimo)'
+                  : 'Total'}
+              </span>
               <strong>{moeda(documento.total)}</strong>
             </div>
           </div>
