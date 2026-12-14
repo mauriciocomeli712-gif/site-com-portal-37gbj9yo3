@@ -4,10 +4,12 @@ import { AdminPage } from '@/components/AdminPage'
 import { SolarLogo } from '@/components/SolarLogo'
 import { mascaraCep, mascaraDocumento, mascaraTelefone } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { Configuracoes } from '@/types'
 
 export default function AdminSettingsPage() {
   const { banco, atualizarBanco, salvarLogo } = useSolar()
+  // singleton de configurações vem da fase 2 do boot; nenhuma secundária aqui
   const [config, setConfig] = useState<Configuracoes>(banco.configuracoes)
   const [salvo, setSalvo] = useState(false)
   const [erroLogo, setErroLogo] = useState('')

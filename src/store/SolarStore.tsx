@@ -228,7 +228,7 @@ const SECUNDARIAS: ColecaoSecundaria[] = [
 ]
 
 interface EstadoColecao {
-  itens: never[]
+  itens: unknown[]
   status: 'carregando' | 'pronto' | 'erro'
 }
 
@@ -402,7 +402,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       const novo = bancoDe(dados)
       bancoRef.current = novo
       cacheColecoes.current = new Map(
-        SECUNDARIAS.map((c) => [c, { itens: dados[c] as never[], status: 'pronto' }]),
+        SECUNDARIAS.map((c) => [c, { itens: dados[c] as unknown[], status: 'pronto' }]),
       )
       setBanco(novo)
     })

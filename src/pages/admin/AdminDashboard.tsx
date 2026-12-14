@@ -12,9 +12,12 @@ import { AdminPage } from '@/components/AdminPage'
 import { comissaoDoDocumento } from '@/lib/comissao'
 import { moeda } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 
 export default function AdminDashboard() {
   const { banco } = useSolar()
+  // visão usa documentos, clientes, políticas e leads além do catálogo da fase 1
+  useColecoes(['documentos', 'clientes', 'politicas', 'leads'])
   const pedidos = banco.documentos.filter(
     (doc) => doc.tipo === 'pedido' && ['aprovado', 'faturado'].includes(doc.status),
   )

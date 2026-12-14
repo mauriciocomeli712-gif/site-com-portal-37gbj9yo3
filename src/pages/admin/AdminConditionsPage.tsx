@@ -5,6 +5,7 @@ import ModalImportarCondicoes from '@/pages/admin/ModalImportarCondicoes'
 import { id, percentual } from '@/lib/format'
 import { rotuloAcrescimo } from '@/lib/acrescimo'
 import { mensagemErro, useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { CondicaoPagamento } from '@/types'
 
 const vazio: CondicaoPagamento = {
@@ -39,6 +40,8 @@ const textoAcrescimoDe = (v: number | undefined): string =>
 
 export default function AdminConditionsPage() {
   const { banco, atualizarBanco, recarregar } = useSolar()
+  // lista de condições + checagem de uso em documentos
+  useColecoes(['condicoes', 'documentos'])
   const [edicao, setEdicao] = useState<CondicaoPagamento | null>(null)
   const [importacaoAberta, setImportacaoAberta] = useState(false)
   // texto bruto do campo: preservar "2," entre teclas (não coerçar a número a

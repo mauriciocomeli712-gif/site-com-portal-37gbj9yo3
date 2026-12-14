@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Save } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { PoliticaComissao } from '@/types'
 
 /**
@@ -11,6 +12,8 @@ import type { PoliticaComissao } from '@/types'
  */
 const AdminPoliciesPage = () => {
   const { banco, salvarPolitica } = useSolar()
+  // grade cruza políticas com tabelas (tabelas já vêm da fase 1 do boot)
+  useColecoes(['politicas'])
   const [edicao, setEdicao] = useState<Record<string, Record<string, number>>>({})
   const [aviso, setAviso] = useState('')
 

@@ -4,6 +4,7 @@ import { FormularioCliente } from '@/components/FormularioCliente'
 import { normaliza } from '@/lib/format'
 import { checarClienteDuplicado } from '@/lib/duplicidade'
 import { mensagemErro, useDadosVendedor, useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { Cliente } from '@/types'
 
 const clienteVazio = (vendedorId: string): Cliente => ({
@@ -32,6 +33,8 @@ const clienteVazio = (vendedorId: string): Cliente => ({
 export default function SellerClientsPage() {
   const dados = useDadosVendedor()
   const { banco, atualizarBanco } = useSolar()
+  // carteira do vendedor vem da coleção de clientes (sob demanda)
+  useColecoes(['clientes'])
   const [busca, setBusca] = useState('')
   const [edicao, setEdicao] = useState<Cliente | null>(null)
   const [erro, setErro] = useState('')

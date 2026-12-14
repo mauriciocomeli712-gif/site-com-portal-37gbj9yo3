@@ -25,6 +25,7 @@ import type { AlteracaoGestor } from '@/types'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import { rotuloAcrescimoSnapshot } from '@/lib/acrescimo'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { StatusDocumento } from '@/types'
 
 const ROTULOS_CAMPO: Record<string, string> = {
@@ -49,6 +50,8 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
   const { documentoId } = useParams()
   const solar = useSolar()
   const dadosVendedor = useDadosVendedor()
+  // detalhe resolve cliente, vendedor, condição e comissão — tudo sob demanda
+  useColecoes(['documentos', 'clientes', 'condicoes', 'politicas'])
   const navigate = useNavigate()
   const location = useLocation()
   const [aviso, setAviso] = useState((location.state as { sucesso?: string } | null)?.sucesso ?? '')

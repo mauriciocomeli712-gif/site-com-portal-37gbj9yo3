@@ -2,9 +2,12 @@ import { Mail, RotateCcw } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { dataHoraBR } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 
 export default function AdminNotificationsPage() {
   const { banco, notificarDocumento } = useSolar()
+  // fila de envios + documentos (botão de reenvio usa o primeiro)
+  useColecoes(['notificacoes', 'documentos'])
   const abrir = (destinatario: string, assunto: string, corpo: string) =>
     window.open(
       `mailto:${encodeURIComponent(destinatario)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`,

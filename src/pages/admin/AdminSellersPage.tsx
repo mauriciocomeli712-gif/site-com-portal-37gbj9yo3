@@ -4,6 +4,7 @@ import { AdminPage } from '@/components/AdminPage'
 import { hashSenha, id, mascaraTelefone } from '@/lib/format'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { mensagemErro, useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { Vendedor } from '@/types'
 
 const vazio: Vendedor = {
@@ -20,6 +21,8 @@ const vazio: Vendedor = {
 }
 export default function AdminSellersPage() {
   const { banco, atualizarBanco } = useSolar()
+  // grade cruza vendedores com políticas (vendedores já vêm da fase 1 do boot)
+  useColecoes(['politicas'])
   const [edicao, setEdicao] = useState<Vendedor | null>(null)
   const [falha, setFalha] = useState<string | null>(null)
   const novo = () => setEdicao({ ...vazio, id: id('v'), senhaHash: hashSenha('Vendas@2025') })

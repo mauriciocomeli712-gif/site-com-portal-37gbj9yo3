@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, Pencil, Trash2, X } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { FaixaDesconto, GrupoFilho, TabelaPreco } from '@/types'
 import { moeda } from '@/lib/format'
 
@@ -196,6 +197,8 @@ type RascunhoTabela = Pick<
 
 const AdminPriceTablesPage = () => {
   const { banco, salvarTabelaPreco, excluirTabelaPreco } = useSolar()
+  // margens por grupo cruzam tabelas com gruposFilhos (ambos da fase 1, no-op)
+  useColecoes(['tabelas'])
   const [rascunho, setRascunho] = useState<RascunhoTabela | null>(null)
 
   const gruposOrdenados = [...banco.gruposFilhos].sort((a, b) => a.ordemExibicao - b.ordemExibicao)

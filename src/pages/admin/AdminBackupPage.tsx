@@ -3,9 +3,20 @@ import { AlertTriangle, Download } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { downloadTexto } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 
 export default function AdminBackupPage() {
   const { banco } = useSolar()
+  // backup exporta TUDO: todas as secundárias sob demanda antes do resumo
+  useColecoes([
+    'clientes',
+    'condicoes',
+    'documentos',
+    'notificacoes',
+    'avisos',
+    'leads',
+    'politicas',
+  ])
   const [mensagem, setMensagem] = useState('')
 
   const exportar = () => {

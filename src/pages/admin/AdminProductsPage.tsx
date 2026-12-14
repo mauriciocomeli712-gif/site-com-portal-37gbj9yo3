@@ -75,6 +75,7 @@ interface Relatorio {
 
 export default function AdminProductsPage() {
   const { banco, recarregar } = useSolar()
+  // catálogo/grupos vêm da fase 1 do boot; import de custos lê histórico no pb direto
   const [busca, setBusca] = useState('')
   const [filtroMarca, setFiltroMarca] = useState('')
   const [filtroPai, setFiltroPai] = useState('')

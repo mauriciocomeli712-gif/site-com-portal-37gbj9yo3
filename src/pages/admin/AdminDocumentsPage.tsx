@@ -6,10 +6,13 @@ import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { dataBR, downloadTexto, escapaCsv, moeda, normaliza } from '@/lib/format'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import { useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { StatusDocumento, TipoDocumento } from '@/types'
 
 export default function AdminDocumentsPage() {
   const { banco } = useSolar()
+  // lista + filtros usam documentos, clientes e vendedores
+  useColecoes(['documentos', 'clientes'])
   const [busca, setBusca] = useState('')
   const [tipo, setTipo] = useState<'todos' | TipoDocumento>('todos')
   const [status, setStatus] = useState<'todos' | StatusDocumento>('todos')

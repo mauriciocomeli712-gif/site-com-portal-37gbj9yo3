@@ -311,7 +311,7 @@ export const mapearAviso = (r: RecordModel): Aviso => ({
   data: dataIso(r.created),
 })
 
-const mapearConfiguracoes = (r: RecordModel): Configuracoes => ({
+export const mapearConfiguracoes = (r: RecordModel): Configuracoes => ({
   nomeFantasia: texto(r.nomeFantasia),
   razaoSocial: texto(r.razaoSocial),
   cnpj: texto(r.cnpj),
@@ -435,7 +435,7 @@ export type ColecaoSecundaria =
   | 'avisos'
   | 'tabelas'
 
-const FONTES_SECUNDARIAS: Record<ColecaoSecundaria, () => Promise<never[]>> = {
+const FONTES_SECUNDARIAS: Record<ColecaoSecundaria, () => Promise<unknown[]>> = {
   clientes: () => lista('clientes', mapearCliente, undefined, '-created'),
   vendedores: () => lista('vendedores', mapearVendedor, undefined, '-created'),
   politicas: () => lista('politicasComissao', mapearPolitica, undefined, '-created'),

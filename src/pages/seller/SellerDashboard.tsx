@@ -12,10 +12,13 @@ import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { comissaoDoDocumento } from '@/lib/comissao'
 import { dataBR, dataHoraBR, moeda } from '@/lib/format'
 import { useDadosVendedor, useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 
 export default function SellerDashboard() {
   const dados = useDadosVendedor()
   const { banco, marcarAvisoLido } = useSolar()
+  // visão usa documentos, clientes, políticas e avisos além do catálogo da fase 1
+  useColecoes(['documentos', 'clientes', 'politicas', 'avisos'])
   const vendedor = dados.vendedor
   if (!vendedor) return null
   const agora = new Date()

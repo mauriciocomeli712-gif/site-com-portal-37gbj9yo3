@@ -5,10 +5,13 @@ import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { dataBR, moeda, normaliza } from '@/lib/format'
 import { orcamentoEditavel } from '@/lib/edicao'
 import { useDadosVendedor } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { StatusDocumento, TipoDocumento } from '@/types'
 
 export default function SellerDocumentsPage() {
   const dados = useDadosVendedor()
+  // histórico lê documentos + clientes (nomes na lista)
+  useColecoes(['documentos', 'clientes'])
   const [tipo, setTipo] = useState<'todos' | TipoDocumento>('todos')
   const [status, setStatus] = useState<'todos' | StatusDocumento>('todos')
   const [cliente, setCliente] = useState('')
