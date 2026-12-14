@@ -19,6 +19,9 @@ import pb from '@/lib/pocketbase/client'
 
 const CHAVE_TOKEN_PB = 'solar-pb-token'
 
+/** Autenticação em voo: chamadas concorrentes aguardam a mesma promessa. */
+let promessaAuth: Promise<void> | null = null
+
 /**
  * true se o token armazenado ainda vale PARA O SERVIDOR. A validade local
  * (pb.authStore.isValid) só confirma o FORMATO do token: um token expirado/
@@ -43,12 +46,40 @@ async function tokenValido(): Promise<boolean> {
   }
 }
 
-/**
- * Garante sessão PocketBase válida antes de qualquer gravação. Chame nos
- * pontos de escrita (SolarStore.atualizarBanco/sincronizar, uploads, importação
- * CSV). Barata quando já autenticado (uma checagem local do authStore).
- */
 export const MENSAGEM_SESSAO_EXPIRADA = 'Sessão expirada — faça login novamente'
+
+/**
+ * Validade REAL do token salvo: o token de serviço é um JWT com claim `exp` —
+ * `pb.authStore.isValid` só confere o formato e deixa token vencido no servidor
+ * passar como válido. Com um token vencido, a leitura protegida NÃO devolve
+ * 403: devolve 200 com zero registros (o sintoma exato da área restrita sem
+ * dados, v0.0.112). Checagem 100% local (decode do payload), sem rede; margem
+ * de 60s para não despachar uma leitura com o token morrendo no caminho.
+ */
+function tokenNaoExpirado(): boolean {
+  const token = pb.authStore.token
+  if (!token) return false
+  const partes = token.split('.')
+  if (partes.length !== 3) return false
+  try {
+    const payload = JSON.parse(atob(partes[1].replace(/-/g, '+').replace(/_/g, '/'))) as {
+      exp?: number
+    }
+    // sem exp no payload: não dá para julgar — trata como válido (comportamento antigo)
+    if (!payload?.exp) return true
+    return payload.exp * 1000 > Date.now() + 60_000
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Garante sessão PocketBase válida antes de qualquer gravação/leitura
+ * protegida. Chame nos pontos de escrita (SolarStore.atualizarBanco/
+ * sincronizar, uploads, importação CSV) e antes de ler coleção com regra
+ * `@request.auth.id != ''`. Barata quando já autenticado (só checagens locais
+ * — formato pelo authStore e expiração pelo claim `exp` do JWT).
+ */
 
 /**
  * Pede um token de serviço ao servidor. O hook resolve o usuário de serviço
@@ -68,7 +99,23 @@ async function tokenDeServico(): Promise<{ token: string; modelo: RecordModel }>
 }
 
 export async function garantirAuthPb(): Promise<void> {
-  if (pb.authStore.isValid) return
+  // token vencido no servidor passa na checagem de formato e a leitura/escrita
+  // seguinte sai anônima (leitura: 200 com zero registros — v0.0.112)
+  if (pb.authStore.isValid && tokenNaoExpirado()) return
+  // dedupe: a fase 2 do boot dispara 9 coleções em POOL de 3 — todas chamam
+  // garantirAuthPb() no mesmo instante. Sem isso, 3 rotas de serviço em
+  // paralelo (e 3 authRefresh): rajada que o rate limit pune com 429 e que
+  // gravava tokens diferentes por cima uns dos outros no authStore. Todas as
+  // chamadas concorrentes aguardam A MESMA promessa.
+  if (!promessaAuth) {
+    promessaAuth = autenticarAgora().finally(() => {
+      promessaAuth = null
+    })
+  }
+  await promessaAuth
+}
+
+async function autenticarAgora(): Promise<void> {
   if (await tokenValido()) return
   try {
     const { token, modelo } = await tokenDeServico()

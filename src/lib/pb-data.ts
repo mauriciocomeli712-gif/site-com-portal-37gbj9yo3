@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import type {
   Aviso,
   Cliente,
@@ -122,6 +123,24 @@ export const listarTudo = async <T>(
 }
 
 const lista = listarTudo
+
+/**
+ * Sessão PocketBase ANTES de ler (v0.0.112): as coleções do painel têm regras
+ * `list: @request.auth.id != ''` (migration 0001). Leitura anônima NÃO devolve
+ * 403 — devolve **200 com totalItems 0** — e as telas desenhavam "zero
+ * registros" sem erro e sem carregando (o caso dos Clientes: só produtos,
+ * grupos e tabelas — coleções públicas — tinham dados). Com `obrigatorio`,
+ * a falha de autenticação PROPAGA: a tela cai no estado 'erro' com a mensagem
+ * real e "Tentar novamente"; sem ele (catálogo público), a leitura segue
+ * mesmo sem sessão — o site público não pode depender da rota de serviço.
+ */
+async function garantirLeitura(obrigatorio: boolean): Promise<void> {
+  try {
+    await garantirAuthPb()
+  } catch (e) {
+    if (obrigatorio) throw e
+  }
+}
 
 export const mapearProduto = (r: RecordModel): Produto => ({
   id: r.id,
@@ -371,6 +390,9 @@ const CONFIGURACOES_VAZIAS: Configuracoes = {
 
 /** Carrega tudo que o portal usa em chamadas paginadas paralelas. */
 export async function carregarTudo(): Promise<SolarData> {
+  // recarregar() (pós-gravação) e o boot antigo leem TODAS as coleções —
+  // a maioria protegida: sem sessão, vinham vazias em silêncio
+  await garantirLeitura(true)
   const [
     produtos,
     clientes,
@@ -455,6 +477,10 @@ const FONTES_SECUNDARIAS: Record<ColecaoSecundaria, () => Promise<unknown[]>> = 
 export async function carregarColecaoSecundaria<C extends ColecaoSecundaria>(
   colecao: C,
 ): Promise<SolarData[C]> {
+  // fase 2 do boot e telas sob demanda passam aqui: clientes, documentos etc.
+  // são protegidos por regra de list — sessão obrigatória antes do primeiro
+  // getList, senão 200 vazio (bug da área restrita sem dados, v0.0.112)
+  await garantirLeitura(true)
   const itens = (await FONTES_SECUNDARIAS[colecao]()) as unknown as SolarData[C]
   return itens
 }
@@ -466,6 +492,10 @@ export async function carregarColecaoSecundaria<C extends ColecaoSecundaria>(
  * As demais coleções seguem na fase 2 (carregarTudo).
  */
 export async function carregarProdutosEGrupos(precisaTabelas = true): Promise<SolarData> {
+  // fase 1: o catálogo (produtos/grupos/tabelas) é público e o site NÃO pode
+  // depender da sessão — auth aqui é best-effort, só para a lista de
+  // vendedores (usada no login) sair completa
+  await garantirLeitura(false)
   const [produtos, gruposFilhos, tabelas, vendedores, configRegistros] = await Promise.all([
     lista('produtos', mapearProduto, undefined, '-created'),
     lista('gruposFilhos', mapearGrupo, undefined, 'ordemExibicao'),
