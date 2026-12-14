@@ -9,35 +9,50 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AdminPage } from '@/components/AdminPage'
+import { ErroTela } from '@/components/ErroTela'
 import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import { comissaoDoDocumento } from '@/lib/comissao'
 import { moeda } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
 
+/** Número seguro: null/undefined/NaN/string do PocketBase → 0 (soma nunca vira NaN). */
+const paraNumero = (v: unknown): number => Number(v) || 0
+
 export default function AdminDashboard() {
   const { banco } = useSolar()
   // visão usa documentos, clientes, políticas e leads além do catálogo da fase 1
   const { status, tentarNovamente } = useColecoes(['documentos', 'clientes', 'politicas', 'leads'])
+  const diasSemCompra = Number(banco.configuracoes?.diasSemCompra) || 30
+  // PocketBase pode devolver json vazio como null: itens malformados não somam,
+  // o resto da lista segue (mesma régua do pipeline de produtos)
   const pedidos = banco.documentos.filter(
     (doc) => doc.tipo === 'pedido' && ['aprovado', 'faturado'].includes(doc.status),
   )
-  const faturamento = pedidos.reduce((soma, doc) => soma + doc.total, 0)
+  const faturamento = pedidos.reduce((soma, doc) => soma + paraNumero(doc.total), 0)
   const ticket = pedidos.length ? faturamento / pedidos.length : 0
   const bonificacoes = banco.documentos.filter(
     (doc) => doc.tipo === 'bonificacao' && doc.status !== 'cancelado',
   )
   const valorBonificado = bonificacoes.reduce(
     (soma, doc) =>
-      soma + doc.itens.reduce((a, item) => a + item.precoTabela * item.quantidade - item.total, 0),
+      soma +
+      (doc.itens ?? []).reduce(
+        (a, item) =>
+          a +
+          (paraNumero(item.precoTabela) || 0) * (paraNumero(item.quantidade) || 0) -
+          paraNumero(item.total),
+        0,
+      ),
     0,
   )
   const margemMedia = pedidos.length
     ? pedidos.reduce((soma, doc) => {
-        const custo = doc.itens.reduce(
+        const custo = (doc.itens ?? []).reduce(
           (total, item) =>
             total +
-            (banco.produtos.find((p) => p.codigo === item.codigo)?.custo ?? 0) * item.quantidade,
+            (banco.produtos.find((p) => p.codigo === item.codigo)?.custo ?? 0) *
+              (paraNumero(item.quantidade) || 0),
           0,
         )
         return soma + (doc.total ? ((doc.total - custo) / doc.total) * 100 : 0)
@@ -68,17 +83,17 @@ export default function AdminDashboard() {
     .sort((a, b) => b.total - a.total)
   const ranking = banco.vendedores
     .map((vendedor) => ({
-      nome: vendedor.nome,
+      nome: vendedor.nome ?? '(sem nome)',
       total: pedidos
         .filter((doc) => doc.vendedorId === vendedor.id)
-        .reduce((soma, doc) => soma + doc.total, 0),
+        .reduce((soma, doc) => soma + paraNumero(doc.total), 0),
     }))
     .sort((a, b) => b.total - a.total)
   const maxRanking = Math.max(...ranking.map((item) => item.total), 1)
   const volumes = new Map<string, number>()
   pedidos.forEach((doc) => {
-    doc.itens.forEach((item) => {
-      volumes.set(item.codigo, (volumes.get(item.codigo) ?? 0) + item.quantidade)
+    ;(doc.itens ?? []).forEach((item) => {
+      volumes.set(item.codigo, (volumes.get(item.codigo) ?? 0) + (paraNumero(item.quantidade) || 0))
     })
   })
   const maisVendidos = [...volumes.entries()]
@@ -91,13 +106,12 @@ export default function AdminDashboard() {
   const clientesComCompra = new Set(
     pedidos
       .filter(
-        (doc) =>
-          Date.now() - new Date(doc.dataCriacao).getTime() <
-          banco.configuracoes.diasSemCompra * 86400000,
+        (doc) => Date.now() - new Date(doc.dataCriacao ?? 0).getTime() < diasSemCompra * 86400000,
       )
       .map((doc) => doc.clienteId),
   )
   const inativos = banco.clientes.filter((cliente) => !clientesComCompra.has(cliente.codigo))
+  const totalNotificacoes = (banco.notificacoes ?? []).length
   const cards = [
     [
       'Faturamento',
@@ -131,7 +145,7 @@ export default function AdminDashboard() {
     [
       'Clientes sem compra',
       inativos.length,
-      `Há mais de ${banco.configuracoes.diasSemCompra} dias`,
+      `Há mais de ${diasSemCompra} dias`,
       UserRoundX,
       'bg-red-50 text-red-700',
     ],
@@ -151,7 +165,7 @@ export default function AdminDashboard() {
         </div>
       )}
       {status === 'pronto' && (
-        <>
+        <ErroTela onTentarNovamente={tentarNovamente}>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
             {cards.map(([titulo, valor, apoio, Icone, classe], indice) => (
               <article
@@ -247,7 +261,7 @@ export default function AdminDashboard() {
                   <p className="text-xs text-blue-700">Leads novos</p>
                 </div>
                 <div className="rounded-lg bg-orange-50 p-4">
-                  <p className="text-2xl font-bold text-orange-700">{banco.notificacoes.length}</p>
+                  <p className="text-2xl font-bold text-orange-700">{totalNotificacoes}</p>
                   <p className="text-xs text-orange-700">Registros no log</p>
                 </div>
               </div>
@@ -272,7 +286,7 @@ export default function AdminDashboard() {
               </Link>
             </section>
           </div>
-        </>
+        </ErroTela>
       )}
     </AdminPage>
   )

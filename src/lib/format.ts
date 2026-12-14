@@ -9,12 +9,18 @@ export const numero = (valor: number, casas = 2) =>
 
 export const percentual = (valor: number) => `${numero(valor, 2)}%`
 
-export const dataBR = (valor: string | Date) =>
-  new Intl.DateTimeFormat('pt-BR').format(typeof valor === 'string' ? new Date(valor) : valor)
+/** Data válida ou fallback (0 = 31/12/1969 epoch; rótulo tratado pela tela). */
+const dataSegura = (valor: string | Date | number | null | undefined): Date => {
+  const d = valor instanceof Date ? valor : new Date(valor ?? 0)
+  return Number.isNaN(d.getTime()) ? new Date(0) : d
+}
 
-export const dataHoraBR = (valor: string | Date) =>
+export const dataBR = (valor: string | Date | number | null | undefined) =>
+  new Intl.DateTimeFormat('pt-BR').format(dataSegura(valor))
+
+export const dataHoraBR = (valor: string | Date | number | null | undefined) =>
   new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(
-    typeof valor === 'string' ? new Date(valor) : valor,
+    dataSegura(valor),
   )
 
 export const somenteDigitos = (valor: string) => valor.replace(/\D/g, '')

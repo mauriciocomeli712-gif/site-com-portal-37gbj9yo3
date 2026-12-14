@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
+import { ErroTela } from '@/components/ErroTela'
 import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import ModalImportarCondicoes from '@/pages/admin/ModalImportarCondicoes'
 import { id, percentual } from '@/lib/format'
@@ -155,63 +156,65 @@ export default function AdminConditionsPage() {
         </div>
       )}
       {status === 'pronto' && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {banco.condicoes.map((c) => {
-            const ac = rotuloAcrescimo(c)
-            return (
-              <article key={c.id} className="surface p-5">
-                <div className="flex justify-between">
-                  <h2 className="font-bold text-brand">{c.nome}</h2>
-                  <span
-                    className={`rounded-full px-2 py-1 text-xs font-bold ${c.ativo ? 'bg-green-50 text-green-700' : 'bg-slate-100'}`}
-                  >
-                    {c.ativo ? 'Ativa' : 'Inativa'}
-                  </span>
-                </div>
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded bg-slate-50 p-3">
-                    <strong>{c.prazoDias}</strong>
-                    <p className="text-[10px] text-slate-400">dias</p>
-                  </div>
-                  <div className="rounded bg-slate-50 p-3">
-                    <strong>{c.parcelas}x</strong>
-                    <p className="text-[10px] text-slate-400">parcelas</p>
-                  </div>
-                  <div className="rounded bg-slate-50 p-3">
-                    <strong>{percentual(c.descontoPercentual)}</strong>
-                    <p className="text-[10px] text-slate-400">desconto</p>
-                  </div>
-                </div>
-                <p className="mt-3 text-xs text-slate-500">
-                  {ac ? (
-                    <span className="font-semibold text-orange-600">
-                      Acréscimo financeiro: {ac}
+        <ErroTela onTentarNovamente={tentarNovamente}>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {banco.condicoes.map((c) => {
+              const ac = rotuloAcrescimo(c)
+              return (
+                <article key={c.id} className="surface p-5">
+                  <div className="flex justify-between">
+                    <h2 className="font-bold text-brand">{c.nome ?? '(sem nome)'}</h2>
+                    <span
+                      className={`rounded-full px-2 py-1 text-xs font-bold ${c.ativo ? 'bg-green-50 text-green-700' : 'bg-slate-100'}`}
+                    >
+                      {c.ativo ? 'Ativa' : 'Inativa'}
                     </span>
-                  ) : (
-                    'Sem acréscimo financeiro'
-                  )}
-                  {c.observacoes ? ` — ${c.observacoes}` : ''}
-                </p>
-                <div className="mt-4 flex gap-2">
-                  <button
-                    onClick={() => abrirEdicao(c)}
-                    className="rounded border p-2 text-brand"
-                    aria-label={`Editar condição ${c.nome}`}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => excluir(c)}
-                    className="rounded border p-2 text-red-600"
-                    aria-label={`Excluir condição ${c.nome}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </article>
-            )
-          })}
-        </div>
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded bg-slate-50 p-3">
+                      <strong>{Number(c.prazoDias) || 0}</strong>
+                      <p className="text-[10px] text-slate-400">dias</p>
+                    </div>
+                    <div className="rounded bg-slate-50 p-3">
+                      <strong>{Number(c.parcelas) || 0}x</strong>
+                      <p className="text-[10px] text-slate-400">parcelas</p>
+                    </div>
+                    <div className="rounded bg-slate-50 p-3">
+                      <strong>{percentual(Number(c.descontoPercentual) || 0)}</strong>
+                      <p className="text-[10px] text-slate-400">desconto</p>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs text-slate-500">
+                    {ac ? (
+                      <span className="font-semibold text-orange-600">
+                        Acréscimo financeiro: {ac}
+                      </span>
+                    ) : (
+                      'Sem acréscimo financeiro'
+                    )}
+                    {c.observacoes ? ` — ${c.observacoes}` : ''}
+                  </p>
+                  <div className="mt-4 flex gap-2">
+                    <button
+                      onClick={() => abrirEdicao(c)}
+                      className="rounded border p-2 text-brand"
+                      aria-label={`Editar condição ${c.nome}`}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => excluir(c)}
+                      className="rounded border p-2 text-red-600"
+                      aria-label={`Excluir condição ${c.nome}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </ErroTela>
       )}
       {edicao && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4">

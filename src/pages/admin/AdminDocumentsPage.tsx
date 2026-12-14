@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Download, Eye, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AdminPage } from '@/components/AdminPage'
+import { ErroTela } from '@/components/ErroTela'
 import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { dataBR, downloadTexto, escapaCsv, moeda, normaliza } from '@/lib/format'
@@ -20,15 +21,29 @@ export default function AdminDocumentsPage() {
   const [vendedor, setVendedor] = useState('')
   const documentos = useMemo(
     () =>
-      banco.documentos.filter((doc) => {
-        const c = banco.clientes.find((x) => x.codigo === doc.clienteId)
-        return (
-          (tipo === 'todos' || doc.tipo === tipo) &&
-          (status === 'todos' || doc.status === status) &&
-          (!vendedor || doc.vendedorId === vendedor) &&
-          (!busca || normaliza(`${doc.numero} ${c?.fantasia}`).includes(normaliza(busca)))
-        )
-      }),
+      banco.documentos
+        .filter((doc) => {
+          // registro malformado (json null/sem id do PocketBase): pula com aviso
+          // em vez de crashar a lista inteira — o restante renderiza normal
+          if (!doc?.id) {
+            console.warn('[Documentos] registro malformado ignorado:', doc)
+            return false
+          }
+          const c = banco.clientes.find((x) => x.codigo === doc.clienteId)
+          return (
+            (tipo === 'todos' || doc.tipo === tipo) &&
+            (status === 'todos' || doc.status === status) &&
+            (!vendedor || doc.vendedorId === vendedor) &&
+            (!busca ||
+              normaliza(`${doc.numero ?? ''} ${c?.fantasia ?? ''}`).includes(normaliza(busca)))
+          )
+        })
+        .map((doc) => ({
+          ...doc,
+          // fallbacks: campos nulos/ausentes não derrubam a linha nem viram NaN
+          dataCriacao: doc.dataCriacao ?? '',
+          total: Number(doc.total) || 0,
+        })),
     [banco, busca, tipo, status, vendedor],
   )
   const vendedorPorId = (id: string) => banco.vendedores.find((v) => v.id === id)
@@ -138,76 +153,78 @@ export default function AdminDocumentsPage() {
         </div>
       )}
       {statusColecoes === 'pronto' && (
-        <section className="surface mt-5 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1000px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Documento</th>
-                  <th className="px-4 py-3">Cliente</th>
-                  <th className="px-4 py-3">Vendedor</th>
-                  <th className="px-4 py-3">Data</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Total</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {documentos.map((doc) => (
-                  <tr key={doc.id} className="border-t hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <strong className="text-brand">{doc.numero}</strong>
-                      <div className="mt-1">
-                        <TipoBadge tipo={doc.tipo} />
-                      </div>
-                      {doc.pedidoOrigem && (
-                        <p className="mt-1 text-[10px] text-blue-600">Possui origem vinculada</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {banco.clientes.find((c) => c.codigo === doc.clienteId)?.fantasia}
-                    </td>
-                    <td className="px-4 py-3">
-                      {banco.vendedores.find((v) => v.id === doc.vendedorId)?.nome}
-                    </td>
-                    <td className="px-4 py-3">{dataBR(doc.dataCriacao)}</td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={doc.status} />
-                    </td>
-                    <td className="px-4 py-3 text-right font-bold tabular">{moeda(doc.total)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-3">
-                        <button
-                          onClick={() =>
-                            baixarPdfDocumento(
-                              doc,
-                              banco.clientes.find((c) => c.codigo === doc.clienteId),
-                              banco.configuracoes,
-                              banco.condicoes.find((c) => c.id === doc.condicaoPagamentoId),
-                              vendedorPorId(doc.vendedorId),
-                              banco.tabelas,
-                            ).catch(() => undefined)
-                          }
-                          className="flex items-center gap-1 text-xs font-bold text-brand"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          Baixar PDF
-                        </button>
-                        <Link
-                          to={`/admin/documentos/${doc.id}`}
-                          className="flex items-center gap-1 text-xs font-bold text-accent"
-                        >
-                          <Eye className="h-4 w-4" />
-                          Abrir
-                        </Link>
-                      </div>
-                    </td>
+        <ErroTela onTentarNovamente={tentarNovamente}>
+          <section className="surface mt-5 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1000px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Documento</th>
+                    <th className="px-4 py-3">Cliente</th>
+                    <th className="px-4 py-3">Vendedor</th>
+                    <th className="px-4 py-3">Data</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Total</th>
+                    <th className="px-4 py-3" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                </thead>
+                <tbody>
+                  {documentos.map((doc) => (
+                    <tr key={doc.id} className="border-t hover:bg-slate-50">
+                      <td className="px-4 py-3">
+                        <strong className="text-brand">{doc.numero}</strong>
+                        <div className="mt-1">
+                          <TipoBadge tipo={doc.tipo} />
+                        </div>
+                        {doc.pedidoOrigem && (
+                          <p className="mt-1 text-[10px] text-blue-600">Possui origem vinculada</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {banco.clientes.find((c) => c.codigo === doc.clienteId)?.fantasia}
+                      </td>
+                      <td className="px-4 py-3">
+                        {banco.vendedores.find((v) => v.id === doc.vendedorId)?.nome}
+                      </td>
+                      <td className="px-4 py-3">{dataBR(doc.dataCriacao)}</td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={doc.status} />
+                      </td>
+                      <td className="px-4 py-3 text-right font-bold tabular">{moeda(doc.total)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-3">
+                          <button
+                            onClick={() =>
+                              baixarPdfDocumento(
+                                doc,
+                                banco.clientes.find((c) => c.codigo === doc.clienteId),
+                                banco.configuracoes,
+                                banco.condicoes.find((c) => c.id === doc.condicaoPagamentoId),
+                                vendedorPorId(doc.vendedorId),
+                                banco.tabelas,
+                              ).catch(() => undefined)
+                            }
+                            className="flex items-center gap-1 text-xs font-bold text-brand"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Baixar PDF
+                          </button>
+                          <Link
+                            to={`/admin/documentos/${doc.id}`}
+                            className="flex items-center gap-1 text-xs font-bold text-accent"
+                          >
+                            <Eye className="h-4 w-4" />
+                            Abrir
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </ErroTela>
       )}
     </AdminPage>
   )

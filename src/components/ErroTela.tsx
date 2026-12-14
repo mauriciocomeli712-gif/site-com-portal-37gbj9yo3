@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { ListaErro } from '@/components/EstadoDados'
 
-type Props = { children: ReactNode }
+type Props = { children: ReactNode; onTentarNovamente?: () => void }
 type State = { erro: Error | null }
 
 /**
@@ -28,7 +28,10 @@ export class ErroTela extends Component<Props, State> {
         <div className="py-6">
           <ListaErro
             mensagem={this.state.erro.message || 'Erro inesperado ao renderizar a tela.'}
-            tentarNovamente={() => this.setState({ erro: null })}
+            tentarNovamente={() => {
+              this.setState({ erro: null })
+              this.props.onTentarNovamente?.()
+            }}
           />
         </div>
       )

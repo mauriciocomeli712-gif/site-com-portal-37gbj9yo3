@@ -92,7 +92,9 @@ export const comissaoDoDocumento = (
   if (!vendedor) bloqueio = 'Vendedor do documento não encontrado no cadastro.'
   else if (!politica) bloqueio = 'Política de comissão do vendedor inativa ou inexistente.'
 
-  for (const item of documento.itens) {
+  // PocketBase devolve json vazio como null — documento sem itens não crasha,
+  // retorna comissão zero (mesma régua do pipeline de produtos)
+  for (const item of documento.itens ?? []) {
     const produto = mapaProdutos.get(item.codigo)
     const tabelaId = tabelaDoItem(item, documento.tabelaPreco)
     const tabela = mapaTabelas.get(tabelaId)

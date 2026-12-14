@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Save } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
+import { ErroTela } from '@/components/ErroTela'
 import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import { useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
@@ -60,7 +61,7 @@ const AdminPoliciesPage = () => {
         </div>
       )}
       {status === 'pronto' && (
-        <>
+        <ErroTela onTentarNovamente={tentarNovamente}>
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
             <table className="w-full text-sm">
               <thead>
@@ -147,7 +148,7 @@ const AdminPoliciesPage = () => {
             recebe a comissão da tabela usada no item (documentos antigos, com tabelas 1/2/3,
             continuam funcionando pelos campos legados).
           </p>
-        </>
+        </ErroTela>
       )}
     </AdminPage>
   )

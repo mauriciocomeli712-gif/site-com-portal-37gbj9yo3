@@ -47,10 +47,11 @@ export const calcularAcrescimo = (
 export const rotuloAcrescimo = (
   condicao: Pick<CondicaoPagamento, 'nome' | 'acrescimoPercentual' | 'acrescimoModo' | 'prazoDias'>,
 ): string => {
-  const p = condicao.acrescimoPercentual ?? 0
+  if (!condicao) return ''
+  const p = Number(condicao.acrescimoPercentual) || 0
   if (!p || p <= 0) return ''
   if (condicao.acrescimoModo === 'mensal') {
-    const meses = mesesDoPrazo(condicao.prazoDias)
+    const meses = mesesDoPrazo(Number(condicao.prazoDias) || 0)
     return `${percentualTxt(p)} ao mês (${meses} ${meses === 1 ? 'mês' : 'meses'})`
   }
   return percentualTxt(p)
