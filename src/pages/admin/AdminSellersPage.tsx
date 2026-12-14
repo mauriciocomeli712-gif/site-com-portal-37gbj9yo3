@@ -24,7 +24,9 @@ const vazio: Vendedor = {
 export default function AdminSellersPage() {
   const { banco, atualizarBanco } = useSolar()
   // grade cruza vendedores com políticas (vendedores já vêm da fase 1 do boot)
-  const { status, mensagemErro, tentarNovamente } = useColecoes(['politicas'])
+  // mensagemLista: string de erro da LISTA (useColecoes) — não sombrear o
+  // mensagemErro(e) do SolarStore, que é função usada nos catch do formulário
+  const { status, mensagemErro: mensagemLista, tentarNovamente } = useColecoes(['politicas'])
   const [edicao, setEdicao] = useState<Vendedor | null>(null)
   const [falha, setFalha] = useState<string | null>(null)
   const novo = () => setEdicao({ ...vazio, id: id('v'), senhaHash: hashSenha('Vendas@2025') })
@@ -93,7 +95,7 @@ export default function AdminSellersPage() {
           {status === 'carregando' ? (
             <ListaCarregando linhas={4} />
           ) : (
-            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemLista} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}

@@ -36,7 +36,9 @@ const CAB =
   'codigo;fantasia;razaoSocial;cnpjCpf;endereco;numero;bairro;cidade;uf;cep;regiao;vendedorPrincipal;whatsapp;nomeComprador;nomeDono'
 export default function AdminClientsPage() {
   const { banco, atualizarBanco } = useSolar()
-  const { status, mensagemErro, tentarNovamente } = useColecoes(['clientes'])
+  // mensagemLista: string de erro da LISTA (useColecoes) — não sombrear o
+  // mensagemErro(e) do SolarStore, que é função usada nos catch do formulário
+  const { status, mensagemErro: mensagemLista, tentarNovamente } = useColecoes(['clientes'])
   const [busca, setBusca] = useState('')
   const [regiao, setRegiao] = useState('')
   const [uf, setUf] = useState('')
@@ -240,7 +242,7 @@ export default function AdminClientsPage() {
           {status === 'carregando' ? (
             <ListaCarregando linhas={8} />
           ) : (
-            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemLista} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}
