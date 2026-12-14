@@ -11,13 +11,12 @@
  * que então falhavam com "Não foi possível carregar os dados".
  *
  * Regras:
- *  - no máximo LIMITE_CONCORRENCIA downloads de imagem simultâneos;
- *  - o restante fica em fila; cada conclusão libera a próxima (visíveis primeiro);
- *  - 429/erro de rede reenfileira com recuo crescente (800ms → 2s → 5s), no
- *    máximo 3 tentativas — sem cascata de erros no console;
- *  - IntersectionObserver mantém o lazy real: só entra na fila quem aparece;
- *  - enquanto não chega, mostra placeholder; sem arquivo no banco, usa o
- *    fallback (URL externa) direto, sem passar pela fila.
+ *  - URL do próprio backend (`/api/files/…?thumb=`): entra na fila global —
+ *    no máximo 6 simultâneos, visíveis primeiro (IntersectionObserver), retry
+ *    com recuo em 429/rede;
+ *  - URL externa (fallback sem arquivo no banco): `<img>` direto com lazy —
+ *    não compete pela fila (o rate limit é do NOSSO backend);
+ *  - enquanto não chega, mostra placeholder pulsante (motion-reduce: sem pulse).
  */
 import { useEffect, useRef, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
@@ -27,30 +26,29 @@ export interface ImagemProdutoFilaProps {
   /** URL final a carregar (thumb do backend ou URL externa de fallback). */
   src: string
   alt: string
-  /** Classe aplicada quando a imagem carregou (antes: no elemento placeholder). */
+  /** Tamanho/posição do quadro; o preenchimento (object-cover) é interno. */
   className?: string
 }
+
+/** Só passa pela fila quem é servido pelo PRÓPRIO backend (thumb /api/files/). */
+const ehDoBackend = (src: string): boolean => src.includes('/api/files/')
 
 /**
  * <img> de produto que passa pela fila global. Uso:
  *   <ImagemProdutoFila src={urlImagemProduto(produto, true)} alt={...} className="h-12 w-12 ..." />
- * Externos (fallback URL externa) continuam com <img> normal — não competem
- * pela fila do backend.
  */
 export function ImagemProdutoFila({ src, alt, className = '' }: ImagemProdutoFilaProps) {
-  const [url, setUrl] = useState<string | null>(null)
+  const [pronta, setPronta] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const usarFila = ehDoBackend(src)
 
   useEffect(() => {
-    setUrl(null)
+    if (!usarFila) return
+    setPronta(false)
     const elemento = ref.current
     if (!elemento) return
 
     let cancelado = false
-    const liberar = (valor: string) => {
-      if (!cancelado) setUrl(valor)
-    }
-
     const observer = new IntersectionObserver(
       (entradas) => {
         for (const entrada of entradas) {
@@ -58,7 +56,9 @@ export function ImagemProdutoFila({ src, alt, className = '' }: ImagemProdutoFil
           observer.disconnect()
           filaImagens
             .carregar(src)
-            .then(liberar)
+            .then(() => {
+              if (!cancelado) setPronta(true)
+            })
             .catch(() => undefined)
         }
       },
@@ -71,12 +71,28 @@ export function ImagemProdutoFila({ src, alt, className = '' }: ImagemProdutoFil
       observer.disconnect()
       filaImagens.cancelar(src)
     }
-  }, [src])
+  }, [src, usarFila])
+
+  const quadro = `relative overflow-hidden bg-slate-100 ${className}`
+  if (!usarFila) {
+    // fallback externo: não compete pela fila do backend
+    return (
+      <div className={quadro}>
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover"
+        />
+      </div>
+    )
+  }
 
   return (
-    <div ref={ref} className={`relative overflow-hidden bg-slate-100 ${className}`}>
-      {url ? (
-        <img src={url} alt={alt} decoding="async" className="h-full w-full object-cover" />
+    <div ref={ref} className={quadro}>
+      {pronta ? (
+        <img src={src} alt={alt} decoding="async" className="h-full w-full object-cover" />
       ) : (
         <div
           className="flex h-full w-full animate-pulse items-center justify-center bg-slate-200 motion-reduce:animate-none"

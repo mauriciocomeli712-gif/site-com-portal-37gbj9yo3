@@ -25,21 +25,11 @@ export function ProductCard({
         to={`/produto/${produto.codigo}`}
         className="relative block aspect-square overflow-hidden bg-white"
       >
-        {produto.imagemArquivo ? (
-          <ImagemProdutoFila
-            src={urlImagemProduto(produto, true)}
-            alt={produto.descricao}
-            className="h-full w-full transition duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <img
-            src={urlImagemProduto(produto, true)}
-            alt={produto.descricao}
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-          />
-        )}
+        <ImagemProdutoFila
+          src={urlImagemProduto(produto, true)}
+          alt={produto.descricao}
+          className="h-full w-full transition duration-300 group-hover:scale-[1.03]"
+        />
         {oferta && (
           <span className="absolute left-3 top-3 rounded-full bg-orange-50 px-3 py-1 text-xs font-bold uppercase tracking-wide text-orange-700">
             Oportunidade
