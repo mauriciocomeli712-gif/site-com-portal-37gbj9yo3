@@ -479,6 +479,10 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         return mudou ? proximo : atual
       })
       setBanco(novo)
+      // retry bem-sucedido: o erro do boot anterior não pode prender a tela
+      // na caixa "Não foi possível carregar" com os dados já em mãos
+      setErro(null)
+      setCarregando(false)
     })
     await filaSincronizacao.current
   }, [indexar])

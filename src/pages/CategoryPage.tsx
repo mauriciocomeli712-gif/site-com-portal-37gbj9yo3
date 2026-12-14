@@ -14,7 +14,16 @@ export default function CategoryPage() {
   const { banco, carregando, erro, recarregar } = useSolar()
   const { grupoPai = 'todos', grupoFilho } = useParams()
   const catPronta = !carregando && !erro
-  const tentarNovamente = () => void recarregar()
+  // retry bem-sucedido (spinner preso, boot travado): quando o recarregar
+  // completa, o catálogo está em mãos — a rota volta a renderizar normal
+  // (lista ou "Categoria não encontrada") mesmo que o boot antigo nunca
+  // encerre o 'carregando'.
+  const [prontoAposTentativa, setProntoAposTentativa] = useState(false)
+  const tentarNovamente = () => {
+    void recarregar()
+      .then(() => setProntoAposTentativa(true))
+      .catch(() => undefined)
+  }
   const [parametros, setParametros] = useSearchParams()
   const [busca, setBusca] = useState(parametros.get('busca') ?? '')
   const [marcas, setMarcas] = useState<string[]>([])
@@ -23,6 +32,17 @@ export default function CategoryPage() {
   const [pagina, setPagina] = useState(1)
   const [filtrosMobile, setFiltrosMobile] = useState(false)
   const porPagina = 24
+  // o boot promete encerrar 'carregando' (finally no SolarStore), mas se a rede
+  // prender o fetch SEM resposta (nunca resolve nem rejeita), o spinner ficaria
+  // eterno: depois de 12s a rota trata o carregamento como preso e mostra o
+  // erro com "Tentar novamente" — nenhum estado desta rota pode ficar
+  // indeterminado para sempre (em branco ou carregando eterno)
+  const [carregandoPreso, setCarregandoPreso] = useState(false)
+  useEffect(() => {
+    if (!carregando || prontoAposTentativa) return
+    const tempo = window.setTimeout(() => setCarregandoPreso(true), 12000)
+    return () => window.clearTimeout(tempo)
+  }, [carregando, prontoAposTentativa])
 
   const existeGrupo =
     grupoPai === 'todos' ||
@@ -208,10 +228,18 @@ export default function CategoryPage() {
       </div>
       {!catPronta && (
         <div className="surface mb-5 p-5">
-          {carregando ? (
+          {carregando && !carregandoPreso && !prontoAposTentativa ? (
             <CarregandoCompacto texto="Carregando catálogo…" />
           ) : (
-            <ListaErro tentarNovamente={tentarNovamente} mensagem={erro ?? undefined} />
+            <ListaErro
+              tentarNovamente={tentarNovamente}
+              mensagem={
+                erro ??
+                (carregandoPreso && !prontoAposTentativa
+                  ? 'O catálogo está demorando mais que o normal para carregar.'
+                  : undefined)
+              }
+            />
           )}
         </div>
       )}
