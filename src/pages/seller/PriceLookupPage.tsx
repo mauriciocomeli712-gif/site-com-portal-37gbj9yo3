@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Download, PackageSearch, Search } from 'lucide-react'
 import { downloadTexto, escapaCsv, moeda, normaliza } from '@/lib/format'
 import { urlImagemProduto } from '@/lib/imagens-produto'
+import { ImagemProdutoFila } from '@/components/ImagemProdutoFila'
 import { useDadosVendedor } from '@/store/SolarStore'
 
 export default function PriceLookupPage() {
@@ -93,14 +94,10 @@ export default function PriceLookupPage() {
                   <tr key={produto.codigo} className="border-t hover:bg-slate-50">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <img
+                        <ImagemProdutoFila
                           src={urlImagemProduto(produto, true)}
                           alt=""
-                          loading="lazy"
-                          decoding="async"
-                          width={48}
-                          height={48}
-                          className="h-12 w-12 flex-none rounded-lg border object-cover"
+                          className="h-12 w-12 flex-none rounded-lg border"
                         />
                         <div>
                           <p className="font-mono text-xs text-slate-400">{produto.codigo}</p>

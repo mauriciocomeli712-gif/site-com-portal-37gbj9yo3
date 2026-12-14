@@ -33,6 +33,7 @@ import {
 } from '@/lib/duplicidade'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 import { urlImagemProduto } from '@/lib/imagens-produto'
+import { ImagemProdutoFila } from '@/components/ImagemProdutoFila'
 import { useSolar } from '@/store/SolarStore'
 import FiltrosAvancadosProdutos, {
   aplicarFiltrosAvancados,
@@ -804,14 +805,10 @@ export default function AdminProductsPage() {
                 <tr key={item.codigo} className="border-t hover:bg-slate-50">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <img
+                      <ImagemProdutoFila
                         src={urlImagemProduto(item, true)}
                         alt=""
-                        loading="lazy"
-                        decoding="async"
-                        width={44}
-                        height={44}
-                        className="h-11 w-11 flex-none rounded border bg-slate-100 object-cover"
+                        className="h-11 w-11 flex-none rounded border"
                       />
                       <div>
                         <strong className="text-brand">{item.codigo}</strong>

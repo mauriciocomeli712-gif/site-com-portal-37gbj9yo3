@@ -17,6 +17,7 @@ import { diferencasDocumento, diferencasItens } from '@/lib/aprovacao'
 import { mensagemErro, produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
 import { urlImagemProduto } from '@/lib/imagens-produto'
+import { ImagemProdutoFila } from '@/components/ImagemProdutoFila'
 import type { ItemDocumento, TipoDocumento } from '@/types'
 
 export default function DocumentFormPage({
@@ -499,14 +500,10 @@ export default function DocumentFormPage({
                       onClick={() => adicionar(produto.codigo)}
                       className="flex w-full items-center gap-3 border-b px-4 py-3 text-left hover:bg-slate-50"
                     >
-                      <img
+                      <ImagemProdutoFila
                         src={urlImagemProduto(produto, true)}
                         alt=""
-                        loading="lazy"
-                        decoding="async"
-                        width={40}
-                        height={40}
-                        className="h-10 w-10 flex-none rounded border object-cover"
+                        className="h-10 w-10 flex-none rounded border"
                       />
                       <span className="min-w-0 flex-1">
                         <strong className="block text-xs text-brand">{produto.codigo}</strong>

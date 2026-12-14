@@ -4,6 +4,7 @@ import { ChevronRight, MessageCircle, PackageCheck, Scale, Tag } from 'lucide-re
 import { ProductCarousel } from '@/components/ProductCarousel'
 import { linkWhatsapp, useSolar } from '@/store/SolarStore'
 import { urlImagemProduto } from '@/lib/imagens-produto'
+import { ImagemProdutoFila } from '@/components/ImagemProdutoFila'
 import { slug } from '@/lib/format'
 
 export default function ProductPage() {
@@ -69,13 +70,17 @@ export default function ProductPage() {
             </button>
           </div>
           <div className="order-1 aspect-square overflow-hidden rounded-lg bg-slate-50 sm:order-2">
-            <img
-              src={imagem}
-              alt={produto.descricao}
-              loading="lazy"
-              decoding="async"
-              className="h-full w-full object-cover"
-            />
+            {produto.imagemArquivo ? (
+              <ImagemProdutoFila src={imagem} alt={produto.descricao} className="h-full w-full" />
+            ) : (
+              <img
+                src={imagem}
+                alt={produto.descricao}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
+            )}
           </div>
         </div>
         <div className="flex flex-col justify-center">
