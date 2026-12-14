@@ -522,15 +522,20 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         return !estado || estado.status === 'erro'
       })
       if (!aBuscar.length) return
-      await Promise.all(
-        aBuscar.map(async (colecao) => {
+      // POOL de concorrência (3 simultâneas): a fase 2 automática do boot
+      // dispara TODAS as coleções de uma vez — 9 listas paginadas em rajada
+      // derrubava o rate limit do servidor (429) e deixava tudo em erro;
+      // em 3 a 3 o carregamento completo continua rápido sem estourar.
+      const fila = [...aBuscar]
+      const trabalhadora = async () => {
+        for (let colecao = fila.shift(); colecao; colecao = fila.shift()) {
           // dedupe POR COLEÇÃO: duas telas pedindo a mesma coleção ao mesmo
           // tempo (ou a mesma tela remontada pelo ErrorBoundary) aguardam a
           // promessa de quem já está em voo — um único fetch por sessão
           const emVoo = promessasColecoes.get(colecao)
           if (emVoo) {
             await emVoo
-            return
+            continue
           }
           const exec = (async () => {
             cacheColecoes.current.set(colecao, { itens: [], status: 'carregando' })
@@ -570,8 +575,9 @@ export function SolarProvider({ children }: { children: ReactNode }) {
           } finally {
             promessasColecoes.delete(colecao)
           }
-        }),
-      )
+        }
+      }
+      await Promise.all(Array.from({ length: 3 }, trabalhadora))
     },
     [indexar, setStatusColecao],
   )
@@ -613,17 +619,35 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         notificacoes: parcial.notificacoes.length ? parcial.notificacoes : atual.notificacoes,
         avisos: parcial.avisos.length ? parcial.avisos : atual.avisos,
       })
+      // o que a fase 1 trouxe NÃO volta na fase 2: marco no cache de coleções
+      // (senão a fase 2 automática refetcharia tabelas/vendedores que acabaram
+      // de chegar — duas listas paginadas a mais a cada boot). O status
+      // reativo também é atualizado: telas de tabelas/vendedores desenham
+      // "pronto" sem esperar o pool da fase 2
+      const prontos: ColecaoSecundaria[] = []
+      if (parcial.tabelas.length) prontos.push('tabelas')
+      if (parcial.vendedores.length) prontos.push('vendedores')
+      for (const pronta of prontos) {
+        cacheColecoes.current.set(pronta, { itens: atual[pronta] as unknown[], status: 'pronto' })
+        setStatusColecao(pronta, 'pronto')
+      }
       agendarCache()
     } catch (e) {
       // só reporta se AINDA não há nada desenhado (cache era vazio/inexistente)
       if (!bancoRef.current.produtos.length) setErro(getErrorMessage(e))
     }
+    // fase 2 AUTOMÁTICA (v0.0.110): logo após a fase 1, o store busca SOZINHO
+    // TODAS as coleções secundárias em segundo plano — sem esperar nenhuma tela
+    // montar. A estratégia sob demanda (v0.0.101, fetch só na montagem da tela
+    // via useColecoes) nunca disparava para o usuário: os logs mostravam ZERO
+    // chamadas saindo do navegador e as telas do painel ficavam sem dados
+    // ("produtos, grupos, tabelas de preço" eram as únicas com conteúdo, por
+    // serem a fase 1). Cada coleção que chega é aplicada reativamente pelo
+    // carregarColecoes (em pool de 3); as telas continuam só LENDO do store.
+    void carregarColecoes(SECUNDARIAS).catch(() => undefined)
     try {
-      // fase 2: SÓ o singleton de configurações — as coleções secundárias
-      // (clientes, documentos, condições, notificações…) NÃO são baixadas no
-      // boot: chegam SOB DEMANDA, cada tela busca as suas (useColecoes).
-      // Baixar tudo aqui atrasava as telas que precisam de UMA coleção
-      // (dropdown de condições, lista de clientes, sino de notificações).
+      // o singleton de configurações (sequências de documentos) é uma chamada
+      // pequena, roda em paralelo com a fase 2 e não depende das coleções
       const configRegistros = await pb.collection('configuracoesSite').getList(1, 1)
       const configRegistro = configRegistros.items[0]
       if (configRegistro) {
@@ -643,7 +667,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Falha ao revalidar configurações do site:', e)
     }
-  }, [indexar, agendarCache])
+  }, [indexar, agendarCache, carregarColecoes])
 
   useEffect(() => {
     let ativo = true
