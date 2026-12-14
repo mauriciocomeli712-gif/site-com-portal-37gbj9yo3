@@ -4,11 +4,13 @@ import { ProductCarousel } from '@/components/ProductCarousel'
 import { linkWhatsapp, useSolar } from '@/store/SolarStore'
 import { slug } from '@/lib/format'
 import { useState } from 'react'
+import { useColecoes } from '@/store/use-colecoes'
 
 const icones = [Boxes, Headphones, Truck]
 
 export default function PublicHome() {
   const { banco } = useSolar()
+  useColecoes(['documentos'])
   const [busca, setBusca] = useState('')
   const navigate = useNavigate()
   const ativos = banco.produtos.filter((produto) => produto.ativo)

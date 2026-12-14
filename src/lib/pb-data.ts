@@ -423,59 +423,40 @@ export async function carregarTudo(): Promise<SolarData> {
 
 export type SolarDataComId = SolarData
 
+/** Coleções secundárias carregáveis sob demanda (nome lógico → chave em SolarData). */
+export type ColecaoSecundaria =
+  | 'clientes'
+  | 'vendedores'
+  | 'politicas'
+  | 'condicoes'
+  | 'documentos'
+  | 'leads'
+  | 'notificacoes'
+  | 'avisos'
+  | 'tabelas'
+
+const FONTES_SECUNDARIAS: Record<ColecaoSecundaria, () => Promise<never[]>> = {
+  clientes: () => lista('clientes', mapearCliente, undefined, '-created'),
+  vendedores: () => lista('vendedores', mapearVendedor, undefined, '-created'),
+  politicas: () => lista('politicasComissao', mapearPolitica, undefined, '-created'),
+  condicoes: () => lista('condicoesPagamento', mapearCondicao, undefined, 'prazoDias'),
+  documentos: () => lista('documentos', mapearDocumento, undefined, '-created'),
+  leads: () => lista('leads', mapearLead, undefined, '-created'),
+  notificacoes: () => lista('notificacoes', mapearNotificacao, undefined, '-created'),
+  avisos: () => lista('avisos', mapearAviso, undefined, '-created'),
+  tabelas: () => lista('tabelasPreco', mapearTabelaPreco, undefined, 'ordem'),
+}
+
 /**
- * Carrega SÓ as coleções SECUNDÁRIAS (fase 2 da revalidação em fases do boot):
- * clientes, documentos, tabelas de preço etc. — tudo MENOS o catálogo, que já
- * veio na fase 1 (carregarProdutosEGrupos). Baixar o catálogo DE NOVO aqui era
- * o que fazia o boot da v0.0.97 revalidar produtos 2× e a página de categoria
- * parecer mais lenta que antes do cache.
+ * Carrega UMA coleção secundária sob demanda (lista completa, paginação
+ * paralela de listarTudo). O chamador (SolarStore) mantém o cache em memória,
+ * deduplica chamadas concorrentes e invalida na gravação.
  */
-export async function carregarSecundarias(): Promise<SolarData> {
-  const [
-    clientes,
-    vendedores,
-    politicas,
-    condicoes,
-    documentos,
-    leads,
-    notificacoes,
-    avisos,
-    tabelas,
-    configRegistros,
-  ] = await Promise.all([
-    lista('clientes', mapearCliente, undefined, '-created'),
-    lista('vendedores', mapearVendedor, undefined, '-created'),
-    lista('politicasComissao', mapearPolitica, undefined, '-created'),
-    lista('condicoesPagamento', mapearCondicao, undefined, 'prazoDias'),
-    lista('documentos', mapearDocumento, undefined, '-created'),
-    lista('leads', mapearLead, undefined, '-created'),
-    lista('notificacoes', mapearNotificacao, undefined, '-created'),
-    lista('avisos', mapearAviso, undefined, '-created'),
-    lista('tabelasPreco', mapearTabelaPreco, undefined, 'ordem'),
-    pb.collection('configuracoesSite').getList(1, 1),
-  ])
-  const configRegistro = configRegistros.items[0]
-  return {
-    // catálogo NÃO é tocado aqui (o chamador mescla com o que já está desenhado)
-    produtos: [],
-    gruposFilhos: [],
-    clientes,
-    vendedores,
-    politicas,
-    condicoes,
-    documentos,
-    leads,
-    notificacoes,
-    avisos,
-    tabelas,
-    configuracoes: configRegistro ? mapearConfiguracoes(configRegistro) : CONFIGURACOES_VAZIAS,
-    sequencias: {
-      orcamento: numero(configRegistro?.sequenciaOrcamento, 0),
-      pedido: numero(configRegistro?.sequenciaPedido, 0),
-      bonificacao: numero(configRegistro?.sequenciaBonificacao, 0),
-    },
-    configId: configRegistro?.id,
-  }
+export async function carregarColecaoSecundaria<C extends ColecaoSecundaria>(
+  colecao: C,
+): Promise<SolarData[C]> {
+  const itens = (await FONTES_SECUNDARIAS[colecao]()) as unknown as SolarData[C]
+  return itens
 }
 
 /**
@@ -485,13 +466,16 @@ export async function carregarSecundarias(): Promise<SolarData> {
  * As demais coleções seguem na fase 2 (carregarTudo).
  */
 export async function carregarProdutosEGrupos(precisaTabelas = true): Promise<SolarData> {
-  const [produtos, gruposFilhos, tabelas, configRegistros] = await Promise.all([
+  const [produtos, gruposFilhos, tabelas, vendedores, configRegistros] = await Promise.all([
     lista('produtos', mapearProduto, undefined, '-created'),
     lista('gruposFilhos', mapearGrupo, undefined, 'ordemExibicao'),
     // tabelas SÓ na fase 1 quando o cache não as trouxe (primeira visita);
     // no retorno com cache elas já vieram do localStorage — pular aqui evita
     // baixar (e renderizar) o catálogo INTEIRO de novo na fase 2
     precisaTabelas ? lista('tabelasPreco', mapearTabelaPreco, undefined, 'ordem') : [],
+    // vendedores: coleção pequena, o LOGIN precisa dela na fase 1 (a fase sob
+    // demanda só roda quando uma tela que usa vendedores abre)
+    lista('vendedores', mapearVendedor, undefined, '-created'),
     pb.collection('configuracoesSite').getList(1, 1),
   ])
   const configRegistro = configRegistros.items[0]
@@ -499,15 +483,16 @@ export async function carregarProdutosEGrupos(precisaTabelas = true): Promise<So
     produtos,
     gruposFilhos,
     tabelas,
+    vendedores,
     configuracoes: configRegistro ? mapearConfiguracoes(configRegistro) : CONFIGURACOES_VAZIAS,
     sequencias: {
       orcamento: numero(configRegistro?.sequenciaOrcamento, 0),
       pedido: numero(configRegistro?.sequenciaPedido, 0),
       bonificacao: numero(configRegistro?.sequenciaBonificacao, 0),
     },
-    // faltam as coleções secundárias: vazias aqui, preenchidas na fase 2
+    // faltam as coleções secundárias: vazias aqui, chegam SOB DEMANDA (hook
+    // useColecoes de cada tela) — nada mais é baixado no boot além disto
     clientes: [],
-    vendedores: [],
     politicas: [],
     condicoes: [],
     documentos: [],

@@ -12,7 +12,9 @@ import pb from '@/lib/pocketbase/client'
 import {
   carregarTudo,
   carregarProdutosEGrupos,
-  carregarSecundarias,
+  carregarColecaoSecundaria,
+  mapearConfiguracoes,
+  type ColecaoSecundaria,
   type SolarData,
 } from '@/lib/pb-data'
 import { lerCacheBanco, salvarCacheBanco } from '@/store/cache-banco'
@@ -212,6 +214,29 @@ const PREFIXOS: Record<TipoDocumento, string> = {
   bonificacao: 'BON',
 }
 
+/** Coleções secundárias carregáveis sob demanda (chave em SolarDatabase). */
+const SECUNDARIAS: ColecaoSecundaria[] = [
+  'clientes',
+  'vendedores',
+  'politicas',
+  'condicoes',
+  'documentos',
+  'leads',
+  'notificacoes',
+  'avisos',
+  'tabelas',
+]
+
+interface EstadoColecao {
+  itens: never[]
+  status: 'carregando' | 'pronto' | 'erro'
+}
+
+/** Promessas em voo POR COLEÇÃO (dedupe de chamadas concorrentes). */
+const promessasColecoes: Map<ColecaoSecundaria, Promise<void>> = new Map()
+// promessasColecoes é MODULE-LEVEL de propósito: dedupe entre MONTAGENS do
+// ErrorBoundary (remontagem não deve disparar segundo fetch)
+
 const lerSessao = (): Sessao | null => {
   for (const storage of [localStorage, sessionStorage]) {
     const bruto = storage.getItem(CHAVE_SESSAO)
@@ -240,6 +265,8 @@ interface ContextoSolar {
   logout: () => void
   /** Recarrega a base inteira do PocketBase. */
   recarregar: () => Promise<void>
+  /** Carrega coleções secundárias SOB DEMANDA (cache em memória por sessão). */
+  carregarColecoes: (colecoes: ColecaoSecundaria[]) => Promise<void>
   /**
    * Aplica a mutação num rascunho do banco e sincroniza o resultado com o
    * PocketBase: cria registros novos, atualiza alterados e EXCLUI os que
@@ -374,10 +401,73 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       indexar(dados)
       const novo = bancoDe(dados)
       bancoRef.current = novo
+      cacheColecoes.current = new Map(
+        SECUNDARIAS.map((c) => [c, { itens: dados[c] as never[], status: 'pronto' }]),
+      )
       setBanco(novo)
     })
     await filaSincronizacao.current
   }, [indexar])
+
+  /**
+   * Cache EM MEMÓRIA das coleções secundárias (sob demanda): a primeira tela
+   * que usa a coleção dispara o fetch; as próximas (mesma sessão) leem o
+   * cache. Gravações invalidam a coleção afetada → próxima leitura revalida.
+   */
+  const cacheColecoes = useRef<Map<ColecaoSecundaria, EstadoColecao>>(new Map())
+
+  /**
+   * Carrega SOB DEMANDA uma ou mais coleções secundárias (paralelas entre si,
+   * deduplicadas — duas telas pedindo `clientes` ao mesmo tempo geram UM
+   * fetch). Aplica cada coleção NO BANCO REF e notifica o estado.
+   * Coleção já pronta na sessão: resolve sem fetch (cache em memória).
+   */
+  const carregarColecoes = useCallback(
+    async (colecoes: ColecaoSecundaria[]) => {
+      const aBuscar = colecoes.filter((c) => {
+        const estado = cacheColecoes.current.get(c)
+        return !estado || estado.status === 'erro'
+      })
+      if (!aBuscar.length) return
+      await Promise.all(
+        aBuscar.map(async (colecao) => {
+          // dedupe POR COLEÇÃO: duas telas pedindo a mesma coleção ao mesmo
+          // tempo (ou a mesma tela remontada pelo ErrorBoundary) aguardam a
+          // promessa de quem já está em voo — um único fetch por sessão
+          const emVoo = promessasColecoes.get(colecao)
+          if (emVoo) {
+            await emVoo
+            return
+          }
+          const exec = (async () => {
+            cacheColecoes.current.set(colecao, { itens: [], status: 'carregando' })
+            try {
+              const itens = await carregarColecaoSecundaria(colecao)
+              cacheColecoes.current.set(colecao, { itens, status: 'pronto' })
+              // aplica SEM clonar o banco inteiro: só a coleção muda
+              const atual = bancoRef.current
+              const novo = { ...atual } as unknown as Record<string, unknown>
+              novo[colecao] = itens
+              const aplicado = novo as unknown as SolarDatabase
+              bancoRef.current = aplicado
+              setBanco(aplicado)
+              indexar({ ...(aplicado as unknown as SolarData), configId: configIdRef.current })
+            } catch (e) {
+              cacheColecoes.current.set(colecao, { itens: [], status: 'erro' })
+              console.warn(`Falha ao carregar ${colecao} sob demanda:`, e)
+            }
+          })()
+          promessasColecoes.set(colecao, exec)
+          try {
+            await exec
+          } finally {
+            promessasColecoes.delete(colecao)
+          }
+        }),
+      )
+    },
+    [indexar],
+  )
 
   /**
    * Revalida por FASES, sem bloquear o desenho: produtos e grupos primeiro
@@ -415,20 +505,29 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       if (!bancoRef.current.produtos.length) setErro(getErrorMessage(e))
     }
     try {
-      // fase 2: SÓ as coleções secundárias — baixar o catálogo inteiro de
-      // novo aqui (carregarTudo) revalidava produtos 2× e fazia a página de
-      // categoria demorar MAIS que antes do cache (regressão da v0.0.97)
-      const secundarias = await carregarSecundarias()
-      aplicar({
-        ...bancoRef.current,
-        ...secundarias,
-        // fase 2 não derruba o catálogo desenhado se ela falhar parcialmente
-        produtos: bancoRef.current.produtos,
-        gruposFilhos: bancoRef.current.gruposFilhos,
-      })
-      agendarCache()
+      // fase 2: SÓ o singleton de configurações — as coleções secundárias
+      // (clientes, documentos, condições, notificações…) NÃO são baixadas no
+      // boot: chegam SOB DEMANDA, cada tela busca as suas (useColecoes).
+      // Baixar tudo aqui atrasava as telas que precisam de UMA coleção
+      // (dropdown de condições, lista de clientes, sino de notificações).
+      const configRegistros = await pb.collection('configuracoesSite').getList(1, 1)
+      const configRegistro = configRegistros.items[0]
+      if (configRegistro) {
+        configIdRef.current = configRegistro.id
+        const dados: SolarData = {
+          ...(bancoRef.current as unknown as SolarData),
+          configuracoes: mapearConfiguracoes(configRegistro),
+          sequencias: {
+            orcamento: configRegistro.sequenciaOrcamento ?? 0,
+            pedido: configRegistro.sequenciaPedido ?? 0,
+            bonificacao: configRegistro.sequenciaBonificacao ?? 0,
+          },
+          configId: configRegistro.id,
+        }
+        indexar(dados)
+      }
     } catch (e) {
-      console.warn('Falha ao revalidar coleções secundárias:', e)
+      console.warn('Falha ao revalidar configurações do site:', e)
     }
   }, [indexar, agendarCache])
 
@@ -683,6 +782,11 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         }
         bancoRef.current = rascunho
         setBanco(rascunho)
+        // coleções tocadas pela mutação ficam VENCIDAS no cache em memória:
+        // a próxima tela que as abrir (useColecoes) revalida do PocketBase
+        for (const campo of camposTocados(rascunho, origem)) {
+          cacheColecoes.current.delete(campo)
+        }
       })
       filaSincronizacao.current = exec
       await exec
@@ -760,6 +864,9 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         }
         bancoRef.current = rascunho
         setBanco(rascunho)
+        // documentos/notificações tocadas: coleções vencidas no cache
+        cacheColecoes.current.delete('documentos')
+        cacheColecoes.current.delete('notificacoes')
         const salvo = rascunho.documentos.find((d) => d.numero === numero)!
         return salvo
       })
@@ -1117,11 +1224,21 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         }
         bancoRef.current = rascunho
         setBanco(rascunho)
+        cacheColecoes.current.delete('notificacoes')
       })
       await filaSincronizacao.current
     },
     [notificar, sincronizar],
   )
+
+  /** Campos (coleções) cujo conteúdo mudou entre origem e rascunho. */
+  const camposTocados = (rascunho: SolarDatabase, origem: SolarDatabase): ColecaoSecundaria[] =>
+    SECUNDARIAS.filter((campo) => {
+      const depois = (rascunho as unknown as Record<string, unknown[]>)[campo] ?? []
+      const antes = (origem as unknown as Record<string, unknown[]>)[campo] ?? []
+      if (depois.length !== antes.length) return true
+      return depois.some((item, i) => item !== antes[i])
+    })
 
   const valor = useMemo<ContextoSolar>(
     () => ({
@@ -1132,6 +1249,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       recarregar,
+      carregarColecoes,
       atualizarBanco,
       criarDocumento,
       editarDocumento,
@@ -1159,6 +1277,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       recarregar,
+      carregarColecoes,
       atualizarBanco,
       criarDocumento,
       editarDocumento,

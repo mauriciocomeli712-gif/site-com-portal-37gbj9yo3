@@ -5,6 +5,7 @@ import { FormularioCliente } from '@/components/FormularioCliente'
 import { dataBR, downloadTexto, escapaCsv, normaliza } from '@/lib/format'
 import { checarClienteDuplicado } from '@/lib/duplicidade'
 import { mensagemErro, useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import type { Cliente } from '@/types'
 
 const vazio: Cliente = {
@@ -33,6 +34,7 @@ const CAB =
   'codigo;fantasia;razaoSocial;cnpjCpf;endereco;numero;bairro;cidade;uf;cep;regiao;vendedorPrincipal;whatsapp;nomeComprador;nomeDono'
 export default function AdminClientsPage() {
   const { banco, atualizarBanco } = useSolar()
+  useColecoes(['clientes'])
   const [busca, setBusca] = useState('')
   const [regiao, setRegiao] = useState('')
   const [uf, setUf] = useState('')

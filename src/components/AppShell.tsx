@@ -29,6 +29,20 @@ import {
 } from 'lucide-react'
 import { SolarLogo } from '@/components/SolarLogo'
 import { useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
+import type { ColecaoSecundaria } from '@/lib/pb-data'
+
+/** Coleções que o painel (admin/vendedor) consulta, em uma única chamada sob demanda. */
+const SECUNDARIAS_DO_PAINEL: ColecaoSecundaria[] = [
+  'clientes',
+  'condicoes',
+  'documentos',
+  'notificacoes',
+  'avisos',
+  'leads',
+  'politicas',
+]
+// vendedores/tabelas já chegam na fase 1 do boot (login/consultas de preço)
 
 const vendedorLinks = [
   ['/vendedor', 'Visão geral', Gauge],
@@ -67,6 +81,9 @@ export function AppShell() {
   const [aberto, setAberto] = useState(false)
   const [recolhido, setRecolhido] = useState(false)
   const [agora, setAgora] = useState(Date.now())
+  // painel aberto: todas as coleções que as telas de admin/vendedor consultam
+  // chegam SOB DEMANDA (uma chamada só; cada rota usa o que precisa)
+  useColecoes(SECUNDARIAS_DO_PAINEL)
   const links = sessao?.perfil === 'admin' ? adminLinks : vendedorLinks
 
   useEffect(() => {

@@ -15,6 +15,7 @@ import { calcularAcrescimo, percentualAcrescimo, rotuloAcrescimo } from '@/lib/a
 import { violacoesTetoDesconto } from '@/lib/tabelaItem'
 import { diferencasDocumento, diferencasItens } from '@/lib/aprovacao'
 import { mensagemErro, produtosComPrecos, useDadosVendedor, useSolar } from '@/store/SolarStore'
+import { useColecoes } from '@/store/use-colecoes'
 import { urlImagemProduto } from '@/lib/imagens-produto'
 import type { ItemDocumento, TipoDocumento } from '@/types'
 
@@ -29,6 +30,13 @@ export default function DocumentFormPage({
   const dados = useDadosVendedor()
   const solar = useSolar()
   const banco = solar.banco
+  // condições, clientes, documentos e vendedores chegam SOB DEMANDA (fase 2 do
+  // boot não baixa mais nada): o formulário pede o que usa, em paralelo
+  useColecoes(
+    admin
+      ? ['condicoes', 'clientes', 'documentos']
+      : ['condicoes', 'documentos', 'clientes', 'vendedores'],
+  )
   const navigate = useNavigate()
   const { documentoId } = useParams()
   // modo edição: vendedor edita orçamento aberto; gestor edita pedido aguardando aprovação
