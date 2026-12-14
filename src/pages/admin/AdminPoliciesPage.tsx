@@ -15,7 +15,7 @@ import type { PoliticaComissao } from '@/types'
 const AdminPoliciesPage = () => {
   const { banco, salvarPolitica } = useSolar()
   // grade cruza políticas com tabelas (tabelas já vêm da fase 1 do boot)
-  const { status, tentarNovamente } = useColecoes(['politicas'])
+  const { status, mensagemErro, tentarNovamente } = useColecoes(['politicas'])
   const [edicao, setEdicao] = useState<Record<string, Record<string, number>>>({})
   const [aviso, setAviso] = useState('')
 
@@ -56,7 +56,7 @@ const AdminPoliciesPage = () => {
           {status === 'carregando' ? (
             <ListaCarregando linhas={5} />
           ) : (
-            <ListaErro tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}

@@ -14,7 +14,11 @@ import type { StatusDocumento, TipoDocumento } from '@/types'
 export default function AdminDocumentsPage() {
   const { banco } = useSolar()
   // lista + filtros usam documentos, clientes e vendedores
-  const { status: statusColecoes, tentarNovamente } = useColecoes(['documentos', 'clientes'])
+  const {
+    status: statusColecoes,
+    mensagemErro,
+    tentarNovamente,
+  } = useColecoes(['documentos', 'clientes'])
   const [busca, setBusca] = useState('')
   const [tipo, setTipo] = useState<'todos' | TipoDocumento>('todos')
   const [status, setStatus] = useState<'todos' | StatusDocumento>('todos')
@@ -148,7 +152,7 @@ export default function AdminDocumentsPage() {
           {statusColecoes === 'carregando' ? (
             <ListaCarregando linhas={8} />
           ) : (
-            <ListaErro tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}

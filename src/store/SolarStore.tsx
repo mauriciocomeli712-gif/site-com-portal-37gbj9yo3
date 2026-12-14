@@ -319,6 +319,8 @@ interface ContextoSolar {
   recarregar: () => Promise<void>
   /** Carrega coleções secundárias SOB DEMANDA (cache em memória por sessão). */
   carregarColecoes: (colecoes: ColecaoSecundaria[]) => Promise<void>
+  /** Mensagem do erro real da última falha de busca, POR coleção (ausente = ok). */
+  errosColecoes: Partial<Record<ColecaoSecundaria, string>>
   /**
    * Aplica a mutação num rascunho do banco e sincroniza o resultado com o
    * PocketBase: cria registros novos, atualiza alterados e EXCLUI os que
@@ -419,6 +421,10 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   // skeleton ('carregando') e erro com "Tentar novamente" a partir daqui,
   // em vez de uma lista vazia sem explicação (área morta em branco)
   const [statusColecoes, setStatusColecoes] = useState<StatusColecoes>(STATUS_COLECOES_INICIAL)
+  // Mensagem do ERRO REAL da última falha de busca, POR coleção: as telas
+  // exibem a causa (PocketBase/rede) na caixa de erro, não um texto genérico —
+  // se ainda falhar, o usuário traz o texto exato do próximo teste.
+  const [errosColecoes, setErrosColecoes] = useState<Partial<Record<ColecaoSecundaria, string>>>({})
   const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao())
   // ids reais do PocketBase por coleção + payload serializado do último estado
   // conhecido: é a diferença contra o rascunho que decide create/update/delete
@@ -533,6 +539,12 @@ export function SolarProvider({ children }: { children: ReactNode }) {
               const itens = await carregarColecaoSecundaria(colecao)
               cacheColecoes.current.set(colecao, { itens, status: 'pronto' })
               setStatusColecao(colecao, 'pronto')
+              setErrosColecoes((atual) => {
+                if (!atual[colecao]) return atual
+                const proximo = { ...atual }
+                delete proximo[colecao]
+                return proximo
+              })
               // aplica SEM clonar o banco inteiro: só a coleção muda
               const atual = bancoRef.current
               const novo = { ...atual } as unknown as Record<string, unknown>
@@ -544,7 +556,12 @@ export function SolarProvider({ children }: { children: ReactNode }) {
             } catch (e) {
               cacheColecoes.current.set(colecao, { itens: [], status: 'erro' })
               setStatusColecao(colecao, 'erro')
-              console.warn(`Falha ao carregar ${colecao} sob demanda:`, e)
+              const mensagemFalha = getErrorMessage(e)
+              setErrosColecoes((atual) => ({ ...atual, [colecao]: mensagemFalha }))
+              console.error(
+                `[SolarStore] Falha ao carregar a coleção "${colecao}" sob demanda:`,
+                e instanceof Error ? `${e.message}\n${e.stack}` : String(e),
+              )
             }
           })()
           promessasColecoes.set(colecao, exec)
@@ -1343,6 +1360,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       carregando,
       erro,
       statusColecoes,
+      errosColecoes,
       sessao,
       login,
       logout,
@@ -1372,6 +1390,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       carregando,
       erro,
       statusColecoes,
+      errosColecoes,
       sessao,
       login,
       logout,

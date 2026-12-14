@@ -1,76 +1,68 @@
-import { Loader2, RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
-/**
- * Estados visuais de carregamento/falha para listas que carregam sob demanda.
- * Garantem que NENHUM estado de busca vire área morta em branco:
- * - carregando → skeleton animado no lugar da lista;
- * - erro → mensagem visível "Não foi possível carregar os dados" + botão
- *   "Tentar novamente" (motion-reduce: skeleton sem animação).
- */
-
-/** Skeleton genérico de lista (linhas pulsantes). */
-export function ListaCarregando({ linhas = 5 }: { linhas?: number }) {
+/** Skeleton de lista enquanto o carregamento busca no PocketBase. */
+export function ListaCarregando({ linhas = 6 }: { linhas?: number }) {
   return (
-    <div
-      role="status"
-      aria-label="Carregando dados"
-      className="space-y-2.5 motion-safe:animate-pulse"
-    >
+    <div className="animate-pulse space-y-3" aria-hidden="true">
       {Array.from({ length: linhas }).map((_, i) => (
-        <div
-          key={i}
-          className="h-11 rounded-lg bg-slate-200/70"
-          style={{ width: `${96 - (i % 4) * 9}%` }}
-        />
+        <div key={i} className="h-10 rounded-lg bg-slate-100" />
       ))}
     </div>
   )
 }
 
-/** Estado de erro com botão "Tentar novamente" (refaz a busca). */
+/**
+ * Caixa de erro do carregamento de dados. `mensagem` deve ser o ERRO REAL
+ * (mensagem do PocketBase/rede) — nunca um texto genérico: quando a lista
+ * não abre, é esse texto que o usuário traz de volta para o diagnóstico.
+ */
 export function ListaErro({
-  tentarNovamente,
   mensagem,
+  tentarNovamente,
 }: {
-  tentarNovamente: () => void
+  /** Mensagem da causa real; quando vazia, cai para um texto padrão. */
   mensagem?: string
+  tentarNovamente?: () => void
 }) {
   return (
     <div
       role="alert"
-      className="flex flex-col items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-4"
     >
-      <div>
-        <p className="text-sm font-bold text-red-700">Não foi possível carregar os dados</p>
-        <p className="mt-0.5 text-xs text-red-600">
-          {mensagem ?? 'Verifique a conexão e tente de novo em instantes.'}
-        </p>
+      <div className="flex items-start gap-3">
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="font-semibold text-red-800">Não foi possível carregar os dados</p>
+          <p className="mt-1 break-words text-sm text-red-700">
+            {mensagem && mensagem.trim()
+              ? mensagem
+              : 'Erro desconhecido (sem mensagem do servidor).'}
+          </p>
+        </div>
       </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={tentarNovamente}
-        className="border-red-300 text-red-700 hover:bg-red-100 hover:text-red-800"
-      >
-        <RefreshCw className="h-4 w-4" aria-hidden="true" />
-        Tentar novamente
-      </Button>
+      {tentarNovamente && (
+        <div>
+          <button
+            type="button"
+            onClick={tentarNovamente}
+            className="inline-flex items-center gap-2 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Tentar novamente
+          </button>
+        </div>
+      )}
     </div>
   )
 }
 
-/** Indicador compacto de carregamento (spinner + texto), para blocos menores. */
+/** Pequeno "carregando…" inline (cabeçalhos, sino de notificações). */
 export function CarregandoCompacto({ texto = 'Carregando…' }: { texto?: string }) {
   return (
-    <div
-      role="status"
-      aria-label={texto}
-      className="flex items-center gap-2 text-sm text-slate-500"
-    >
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+    <span className={cn('inline-flex items-center gap-2 text-sm text-slate-500')}>
+      <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
       {texto}
-    </div>
+    </span>
   )
 }

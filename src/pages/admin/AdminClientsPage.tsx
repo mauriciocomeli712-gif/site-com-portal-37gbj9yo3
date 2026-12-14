@@ -36,7 +36,7 @@ const CAB =
   'codigo;fantasia;razaoSocial;cnpjCpf;endereco;numero;bairro;cidade;uf;cep;regiao;vendedorPrincipal;whatsapp;nomeComprador;nomeDono'
 export default function AdminClientsPage() {
   const { banco, atualizarBanco } = useSolar()
-  const { status, tentarNovamente } = useColecoes(['clientes'])
+  const { status, mensagemErro, tentarNovamente } = useColecoes(['clientes'])
   const [busca, setBusca] = useState('')
   const [regiao, setRegiao] = useState('')
   const [uf, setUf] = useState('')
@@ -240,7 +240,7 @@ export default function AdminClientsPage() {
           {status === 'carregando' ? (
             <ListaCarregando linhas={8} />
           ) : (
-            <ListaErro tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}

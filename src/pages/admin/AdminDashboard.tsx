@@ -22,7 +22,12 @@ const paraNumero = (v: unknown): number => Number(v) || 0
 export default function AdminDashboard() {
   const { banco } = useSolar()
   // visão usa documentos, clientes, políticas e leads além do catálogo da fase 1
-  const { status, tentarNovamente } = useColecoes(['documentos', 'clientes', 'politicas', 'leads'])
+  const { status, mensagemErro, tentarNovamente } = useColecoes([
+    'documentos',
+    'clientes',
+    'politicas',
+    'leads',
+  ])
   const diasSemCompra = Number(banco.configuracoes?.diasSemCompra) || 30
   // PocketBase pode devolver json vazio como null: itens malformados não somam,
   // o resto da lista segue (mesma régua do pipeline de produtos)
@@ -160,7 +165,7 @@ export default function AdminDashboard() {
           {status === 'carregando' ? (
             <ListaCarregando linhas={6} />
           ) : (
-            <ListaErro tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}

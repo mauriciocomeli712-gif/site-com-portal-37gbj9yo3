@@ -43,7 +43,7 @@ const textoAcrescimoDe = (v: number | undefined): string =>
 export default function AdminConditionsPage() {
   const { banco, atualizarBanco, recarregar } = useSolar()
   // lista de condições + checagem de uso em documentos
-  const { status, tentarNovamente } = useColecoes(['condicoes', 'documentos'])
+  const { status, mensagemErro, tentarNovamente } = useColecoes(['condicoes', 'documentos'])
   const [edicao, setEdicao] = useState<CondicaoPagamento | null>(null)
   const [importacaoAberta, setImportacaoAberta] = useState(false)
   // texto bruto do campo: preservar "2," entre teclas (não coerçar a número a
@@ -151,7 +151,7 @@ export default function AdminConditionsPage() {
           {status === 'carregando' ? (
             <ListaCarregando linhas={6} />
           ) : (
-            <ListaErro tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}

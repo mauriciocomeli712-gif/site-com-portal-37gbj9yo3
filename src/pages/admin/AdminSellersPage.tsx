@@ -24,7 +24,7 @@ const vazio: Vendedor = {
 export default function AdminSellersPage() {
   const { banco, atualizarBanco } = useSolar()
   // grade cruza vendedores com políticas (vendedores já vêm da fase 1 do boot)
-  const { status, tentarNovamente } = useColecoes(['politicas'])
+  const { status, mensagemErro, tentarNovamente } = useColecoes(['politicas'])
   const [edicao, setEdicao] = useState<Vendedor | null>(null)
   const [falha, setFalha] = useState<string | null>(null)
   const novo = () => setEdicao({ ...vazio, id: id('v'), senhaHash: hashSenha('Vendas@2025') })
@@ -93,7 +93,7 @@ export default function AdminSellersPage() {
           {status === 'carregando' ? (
             <ListaCarregando linhas={4} />
           ) : (
-            <ListaErro tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}

@@ -21,12 +21,17 @@ export type StatusColecao = 'carregando' | 'pronto' | 'erro'
  * então carregando/erro redesenham a tela: antes o erro só aparecia no
  * console e a lista ficava em branco sem explicação. `tentarNovamente`
  * refaz a busca das coleções que estão em 'erro'.
+ *
+ * `mensagemErro` traz a CAUSA REAL da última falha (mensagem do PocketBase,
+ * rede ou timeout de 15s) — as telas a exibem na caixa de erro, nunca um
+ * texto genérico: se ainda falhar, o usuário traz o texto exato.
  */
 export function useColecoes(colecoes: ColecaoSecundaria[]): {
   status: StatusColecao
+  mensagemErro: string
   tentarNovamente: () => void
 } {
-  const { carregarColecoes, statusColecoes } = useSolar()
+  const { carregarColecoes, statusColecoes, errosColecoes } = useSolar()
   // chave estável: evita re-executar o efeito a cada render (arrays literais)
   const chave = colecoes.join('|')
   const ultima = useRef<string | null>(null)
@@ -55,5 +60,14 @@ export function useColecoes(colecoes: ColecaoSecundaria[]): {
       ? 'carregando'
       : 'pronto'
 
-  return { status, tentarNovamente }
+  // causa real da falha: a primeira mensagem entre as coleções pedidas
+  const mensagemErro = (() => {
+    for (const c of colecoes) {
+      const msg = errosColecoes?.[c]
+      if (msg) return msg
+    }
+    return ''
+  })()
+
+  return { status, mensagemErro, tentarNovamente }
 }

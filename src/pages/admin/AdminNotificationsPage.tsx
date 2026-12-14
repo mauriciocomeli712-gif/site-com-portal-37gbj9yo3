@@ -9,7 +9,7 @@ import { useColecoes } from '@/store/use-colecoes'
 export default function AdminNotificationsPage() {
   const { banco, notificarDocumento } = useSolar()
   // fila de envios + documentos (botão de reenvio usa o primeiro)
-  const { status, tentarNovamente } = useColecoes(['notificacoes', 'documentos'])
+  const { status, mensagemErro, tentarNovamente } = useColecoes(['notificacoes', 'documentos'])
   const abrir = (destinatario: string, assunto: string, corpo: string) =>
     window.open(
       `mailto:${encodeURIComponent(destinatario)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`,
@@ -38,7 +38,7 @@ export default function AdminNotificationsPage() {
           {status === 'carregando' ? (
             <ListaCarregando linhas={5} />
           ) : (
-            <ListaErro tentarNovamente={tentarNovamente} />
+            <ListaErro mensagem={mensagemErro} tentarNovamente={tentarNovamente} />
           )}
         </div>
       )}

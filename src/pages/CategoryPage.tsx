@@ -14,6 +14,10 @@ export default function CategoryPage() {
   const { banco, carregando, erro, recarregar } = useSolar()
   const { grupoPai = 'todos', grupoFilho } = useParams()
   const catPronta = !carregando && !erro
+  // o grupo literal ":grupoPai" (parâmetro de rota preso no quadro de preview
+  // embutido) NUNCA existe no catálogo — resolve já na montagem, sem esperar o
+  // boot: a tela "Categoria não encontrada" aparece de imediato
+  const paramLiteral = grupoPai === ':grupoPai'
   // retry bem-sucedido (spinner preso, boot travado): quando o recarregar
   // completa, o catálogo está em mãos — a rota volta a renderizar normal
   // (lista ou "Categoria não encontrada") mesmo que o boot antigo nunca
@@ -154,7 +158,7 @@ export default function CategoryPage() {
 
   // grupo inexistente (ex.: /categoria/:grupoPal de um parâmetro literal):
   // mensagem amigável com link para o início — nunca conteúdo em branco
-  if (catPronta && !existeGrupo) {
+  if (paramLiteral || (catPronta && !existeGrupo)) {
     return (
       <div className="mx-auto max-w-[1480px] px-4 py-16 lg:px-8">
         <div className="surface mx-auto max-w-xl p-10 text-center">
@@ -237,7 +241,7 @@ export default function CategoryPage() {
                 erro ??
                 (carregandoPreso && !prontoAposTentativa
                   ? 'O catálogo está demorando mais que o normal para carregar.'
-                  : undefined)
+                  : 'Erro desconhecido (sem mensagem do servidor).')
               }
             />
           )}
