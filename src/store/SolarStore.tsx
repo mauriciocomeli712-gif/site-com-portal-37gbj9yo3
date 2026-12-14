@@ -59,6 +59,39 @@ const CHAVE_SESSAO = 'solar-sessao'
 const DURACAO_SESSAO = 8 * 60 * 60 * 1000
 const CREDENCIAIS_ADMIN = { usuario: 'admin', senha: 'Solar@2025' }
 
+/**
+ * Campos-lista do banco que o render consulta direto (.filter/.map/.length).
+ */
+const CAMPOS_LISTA: (keyof SolarDatabase)[] = [
+  'produtos',
+  'clientes',
+  'vendedores',
+  'politicas',
+  'gruposFilhos',
+  'tabelas',
+  'condicoes',
+  'documentos',
+  'leads',
+  'notificacoes',
+  'avisos',
+]
+
+/**
+ * Garante a FORMA do banco para o RENDER: coleção ausente (cache antigo ou
+ * envenenado por um build intermediário, aplicação parcial de fetch) vira
+ * lista vazia — a tela mostra vazio, nunca crasha em .filter de undefined
+ * (telas do painel em branco, v0.0.101).
+ */
+const normalizarBanco = (origem: SolarDatabase): SolarDatabase => {
+  const seguro = { ...origem } as unknown as Record<string, unknown>
+  if (!seguro.configuracoes) seguro.configuracoes = bancoVazio().configuracoes
+  if (!seguro.sequencias) seguro.sequencias = { orcamento: 0, pedido: 0, bonificacao: 0 }
+  for (const campo of CAMPOS_LISTA) {
+    if (!Array.isArray(seguro[campo])) seguro[campo] = []
+  }
+  return seguro as unknown as SolarDatabase
+}
+
 /** Coleções sincronizadas pelo atualizarBanco, na ordem de escrita. */
 const COLECOES = [
   { colecao: 'produtos', campo: 'produtos' },
@@ -356,7 +389,11 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   const cacheBootRef = useRef<ReturnType<typeof lerCacheBanco>>(undefined)
   if (cacheBootRef.current === undefined) cacheBootRef.current = lerCacheBanco()
   const cacheBoot = cacheBootRef.current
-  const [banco, setBanco] = useState<SolarDatabase>(() => cacheBoot?.banco ?? bancoVazio())
+  // normaliza a FORMA (coleção ausente → lista vazia): cache envenenado não
+  // crasha o render em .filter de undefined
+  const [banco, setBanco] = useState<SolarDatabase>(() =>
+    normalizarBanco(cacheBoot?.banco ?? bancoVazio()),
+  )
   const [carregando, setCarregando] = useState(!cacheBoot)
   const [erro, setErro] = useState<string | null>(null)
   const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao())
@@ -366,8 +403,11 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   const payloads = useRef<Map<NomeColecao, Map<string, string>>>(new Map())
   const configIdRef = useRef<string | undefined>(undefined)
   // espelho SEMPRE atualizado do banco (o `banco` do estado é stale entre
-  // renders): toda gravação clona daqui, nunca da closure do render
-  const bancoRef = useRef<SolarDatabase>(bancoVazio())
+  // renders): toda gravação clona daqui, nunca da closure do render.
+  // Nasce DO CACHE (o mesmo que alimentou o useState): sem isso o primeiro
+  // carregarColecoes sob demanda aplicava a coleção sobre um banco vazio e
+  // ZERAVA o catálogo/configurações que o cache tinha desenhado (v0.0.101)
+  const bancoRef = useRef<SolarDatabase>(normalizarBanco(cacheBoot?.banco ?? bancoVazio()))
   // fila que SERIALIZA sincronizações e recarregamentos: nunca duas rodando
   // juntas (duas gravações com clones antigos apagavam o registro que a
   // outra acabava de criar — grupo pai/filho sumindo logo após cadastrar)
@@ -490,6 +530,10 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       const atual = bancoRef.current
       aplicar({
         ...parcial,
+        // tabelas: quando a fase 1 as pulou (precisaTabelas=false no retorno
+        // com cache), parcial traz [] — preserva as do cache desenhado,
+        // senão os preços por tabela somem para sempre na sessão
+        tabelas: parcial.tabelas.length ? parcial.tabelas : atual.tabelas,
         clientes: parcial.clientes.length ? parcial.clientes : atual.clientes,
         vendedores: parcial.vendedores.length ? parcial.vendedores : atual.vendedores,
         politicas: parcial.politicas.length ? parcial.politicas : atual.politicas,
