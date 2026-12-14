@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { KeyRound, Pencil, Plus, Save, ToggleLeft, ToggleRight } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
+import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import { hashSenha, id, mascaraTelefone } from '@/lib/format'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { mensagemErro, useSolar } from '@/store/SolarStore'
@@ -22,7 +23,7 @@ const vazio: Vendedor = {
 export default function AdminSellersPage() {
   const { banco, atualizarBanco } = useSolar()
   // grade cruza vendedores com políticas (vendedores já vêm da fase 1 do boot)
-  useColecoes(['politicas'])
+  const { status, tentarNovamente } = useColecoes(['politicas'])
   const [edicao, setEdicao] = useState<Vendedor | null>(null)
   const [falha, setFalha] = useState<string | null>(null)
   const novo = () => setEdicao({ ...vazio, id: id('v'), senhaHash: hashSenha('Vendas@2025') })
@@ -86,55 +87,67 @@ export default function AdminSellersPage() {
         </button>
       }
     >
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {banco.vendedores.map((v) => (
-          <article key={v.id} className="surface p-5">
-            <div className="flex justify-between">
-              <div className="grid h-11 w-11 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">
-                {v.nome
-                  .split(' ')
-                  .map((x) => x[0])
-                  .slice(0, 2)
-                  .join('')}
+      {status !== 'pronto' && (
+        <div className="surface p-5">
+          {status === 'carregando' ? (
+            <ListaCarregando linhas={4} />
+          ) : (
+            <ListaErro tentarNovamente={tentarNovamente} />
+          )}
+        </div>
+      )}
+      {status === 'pronto' && (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {banco.vendedores.map((v) => (
+            <article key={v.id} className="surface p-5">
+              <div className="flex justify-between">
+                <div className="grid h-11 w-11 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">
+                  {v.nome
+                    .split(' ')
+                    .map((x) => x[0])
+                    .slice(0, 2)
+                    .join('')}
+                </div>
+                <button onClick={() => alternar(v)} title={v.ativo ? 'Desativar' : 'Ativar'}>
+                  {v.ativo ? (
+                    <ToggleRight className="h-7 w-7 text-green-600" />
+                  ) : (
+                    <ToggleLeft className="h-7 w-7 text-slate-400" />
+                  )}
+                </button>
               </div>
-              <button onClick={() => alternar(v)} title={v.ativo ? 'Desativar' : 'Ativar'}>
-                {v.ativo ? (
-                  <ToggleRight className="h-7 w-7 text-green-600" />
-                ) : (
-                  <ToggleLeft className="h-7 w-7 text-slate-400" />
-                )}
-              </button>
-            </div>
-            <h2 className="mt-4 font-bold text-brand">{v.nome}</h2>
-            <p className="text-xs text-slate-400">
-              @{v.usuario} · {v.email}
-            </p>
-            <div className="mt-4 rounded-lg bg-slate-50 p-3 text-xs">
-              <strong>{banco.politicas.find((p) => p.id === v.politicaComissaoId)?.nome}</strong>
-              <p className="mt-1 text-slate-500">
-                {banco.clientes.filter((c) => c.vendedorPrincipal === v.id).length} clientes · meta{' '}
-                {v.metaMensal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+              <h2 className="mt-4 font-bold text-brand">{v.nome}</h2>
+              <p className="text-xs text-slate-400">
+                @{v.usuario} · {v.email}
               </p>
-            </div>
-            <p className="mt-3 text-xs">
-              Bonificação:{' '}
-              <strong>{v.comissionaBonificacao ? 'comissiona' : 'não comissiona'}</strong>
-            </p>
-            <div className="mt-4 flex gap-2">
-              <button onClick={() => setEdicao(v)} className="rounded border p-2 text-brand">
-                <Pencil className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => reset(v)}
-                className="flex items-center gap-1 rounded border px-3 text-xs font-bold"
-              >
-                <KeyRound className="h-3 w-3" />
-                Senha
-              </button>
-            </div>
-          </article>
-        ))}
-      </div>
+              <div className="mt-4 rounded-lg bg-slate-50 p-3 text-xs">
+                <strong>{banco.politicas.find((p) => p.id === v.politicaComissaoId)?.nome}</strong>
+                <p className="mt-1 text-slate-500">
+                  {banco.clientes.filter((c) => c.vendedorPrincipal === v.id).length} clientes ·
+                  meta{' '}
+                  {v.metaMensal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                </p>
+              </div>
+              <p className="mt-3 text-xs">
+                Bonificação:{' '}
+                <strong>{v.comissionaBonificacao ? 'comissiona' : 'não comissiona'}</strong>
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button onClick={() => setEdicao(v)} className="rounded border p-2 text-brand">
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => reset(v)}
+                  className="flex items-center gap-1 rounded border px-3 text-xs font-bold"
+                >
+                  <KeyRound className="h-3 w-3" />
+                  Senha
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
       {falha && !edicao && (
         <div
           role="alert"

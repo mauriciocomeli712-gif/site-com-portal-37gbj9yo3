@@ -265,6 +265,23 @@ interface EstadoColecao {
   status: 'carregando' | 'pronto' | 'erro'
 }
 
+/** Status de busca por coleção secundária — ESTADO reativo (não só no ref):
+ * telas desenham skeleton/erro a partir daqui, nunca área em branco.
+ * 'ausente': a coleção ainda não foi pedida por nenhuma tela nesta sessão. */
+export type StatusColecoes = Record<ColecaoSecundaria, EstadoColecao['status'] | 'ausente'>
+
+const STATUS_COLECOES_INICIAL: StatusColecoes = {
+  clientes: 'ausente',
+  vendedores: 'ausente',
+  politicas: 'ausente',
+  condicoes: 'ausente',
+  documentos: 'ausente',
+  leads: 'ausente',
+  notificacoes: 'ausente',
+  avisos: 'ausente',
+  tabelas: 'ausente',
+}
+
 /** Promessas em voo POR COLEÇÃO (dedupe de chamadas concorrentes). */
 const promessasColecoes: Map<ColecaoSecundaria, Promise<void>> = new Map()
 // promessasColecoes é MODULE-LEVEL de propósito: dedupe entre MONTAGENS do
@@ -289,6 +306,8 @@ interface ContextoSolar {
   banco: SolarDatabase
   carregando: boolean
   erro: string | null
+  /** Status DA BUSCA por coleção secundária ('ausente' = ainda não pedida). */
+  statusColecoes: StatusColecoes
   sessao: Sessao | null
   login: (
     usuario: string,
@@ -396,6 +415,10 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   )
   const [carregando, setCarregando] = useState(!cacheBoot)
   const [erro, setErro] = useState<string | null>(null)
+  // status DA BUSCA por coleção secundária, reativo: telas desenham
+  // skeleton ('carregando') e erro com "Tentar novamente" a partir daqui,
+  // em vez de uma lista vazia sem explicação (área morta em branco)
+  const [statusColecoes, setStatusColecoes] = useState<StatusColecoes>(STATUS_COLECOES_INICIAL)
   const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao())
   // ids reais do PocketBase por coleção + payload serializado do último estado
   // conhecido: é a diferença contra o rascunho que decide create/update/delete
@@ -444,6 +467,17 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       cacheColecoes.current = new Map(
         SECUNDARIAS.map((c) => [c, { itens: dados[c] as unknown[], status: 'pronto' }]),
       )
+      setStatusColecoes((atual) => {
+        let mudou = false
+        const proximo = { ...atual }
+        for (const c of SECUNDARIAS) {
+          if (proximo[c] !== 'pronto') {
+            proximo[c] = 'pronto'
+            mudou = true
+          }
+        }
+        return mudou ? proximo : atual
+      })
       setBanco(novo)
     })
     await filaSincronizacao.current
@@ -462,6 +496,15 @@ export function SolarProvider({ children }: { children: ReactNode }) {
    * fetch). Aplica cada coleção NO BANCO REF e notifica o estado.
    * Coleção já pronta na sessão: resolve sem fetch (cache em memória).
    */
+  const setStatusColecao = useCallback(
+    (colecao: ColecaoSecundaria, status: EstadoColecao['status']) => {
+      setStatusColecoes((atual) =>
+        atual[colecao] === status ? atual : { ...atual, [colecao]: status },
+      )
+    },
+    [],
+  )
+
   const carregarColecoes = useCallback(
     async (colecoes: ColecaoSecundaria[]) => {
       const aBuscar = colecoes.filter((c) => {
@@ -481,9 +524,11 @@ export function SolarProvider({ children }: { children: ReactNode }) {
           }
           const exec = (async () => {
             cacheColecoes.current.set(colecao, { itens: [], status: 'carregando' })
+            setStatusColecao(colecao, 'carregando')
             try {
               const itens = await carregarColecaoSecundaria(colecao)
               cacheColecoes.current.set(colecao, { itens, status: 'pronto' })
+              setStatusColecao(colecao, 'pronto')
               // aplica SEM clonar o banco inteiro: só a coleção muda
               const atual = bancoRef.current
               const novo = { ...atual } as unknown as Record<string, unknown>
@@ -494,6 +539,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
               indexar({ ...(aplicado as unknown as SolarData), configId: configIdRef.current })
             } catch (e) {
               cacheColecoes.current.set(colecao, { itens: [], status: 'erro' })
+              setStatusColecao(colecao, 'erro')
               console.warn(`Falha ao carregar ${colecao} sob demanda:`, e)
             }
           })()
@@ -506,7 +552,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         }),
       )
     },
-    [indexar],
+    [indexar, setStatusColecao],
   )
 
   /**
@@ -528,6 +574,9 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       // vazio apagaria listas que o cache acabou de mostrar.
       const parcial = await carregarProdutosEGrupos(!comCacheRef.current)
       const atual = bancoRef.current
+      // catálogo da fase 1 chegou: produtos/gruposFilhos não são 'ColecaoSecundaria'
+      // (não passam pelo carregarColecoes) — marco status próprio para telas
+      // públicas (CategoryPage) saberem que o catálogo está pronto
       aplicar({
         ...parcial,
         // tabelas: quando a fase 1 as pulou (precisaTabelas=false no retorno
@@ -1289,6 +1338,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       banco,
       carregando,
       erro,
+      statusColecoes,
       sessao,
       login,
       logout,
@@ -1317,6 +1367,7 @@ export function SolarProvider({ children }: { children: ReactNode }) {
       banco,
       carregando,
       erro,
+      statusColecoes,
       sessao,
       login,
       logout,

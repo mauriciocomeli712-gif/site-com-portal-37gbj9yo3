@@ -2,12 +2,19 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Filter, MessageCircle, Search, SlidersHorizontal, X } from 'lucide-react'
 import { ProductCard } from '@/components/ProductCard'
+import { CarregandoCompacto, ListaErro } from '@/components/EstadoDados'
 import { agrupaOpcoes, chaveFiltro, normaliza, slug } from '@/lib/format'
 import { linkWhatsapp, useSolar } from '@/store/SolarStore'
 
 export default function CategoryPage() {
-  const { banco } = useSolar()
+  // status do catálogo: enquanto o boot (fase 1) não trouxe produtos/grupos,
+  // a página mostra indicador de carregamento — nunca área morta em branco.
+  // O catálogo NÃO é coleção secundária: seu status é o 'carregando'/'erro'
+  // do próprio boot, exposto pelo SolarStore.
+  const { banco, carregando, erro, recarregar } = useSolar()
   const { grupoPai = 'todos', grupoFilho } = useParams()
+  const catPronta = !carregando && !erro
+  const tentarNovamente = () => void recarregar()
   const [parametros, setParametros] = useSearchParams()
   const [busca, setBusca] = useState(parametros.get('busca') ?? '')
   const [marcas, setMarcas] = useState<string[]>([])
@@ -17,6 +24,10 @@ export default function CategoryPage() {
   const [filtrosMobile, setFiltrosMobile] = useState(false)
   const porPagina = 24
 
+  const existeGrupo =
+    grupoPai === 'todos' ||
+    !!banco.gruposFilhos.find((item) => slug(item.grupoPai) === grupoPai) ||
+    !!banco.produtos.some((produto) => produto.ativo && slug(produto.grupoPai) === grupoPai)
   const grupoNome =
     grupoPai === 'todos'
       ? 'Catálogo completo'
@@ -121,6 +132,33 @@ export default function CategoryPage() {
     </div>
   )
 
+  // grupo inexistente (ex.: /categoria/:grupoPal de um parâmetro literal):
+  // mensagem amigável com link para o início — nunca conteúdo em branco
+  if (catPronta && !existeGrupo) {
+    return (
+      <div className="mx-auto max-w-[1480px] px-4 py-16 lg:px-8">
+        <div className="surface mx-auto max-w-xl p-10 text-center">
+          <Search className="mx-auto h-12 w-12 text-slate-300" aria-hidden="true" />
+          <h1 className="mt-4 text-2xl font-bold text-brand">Categoria não encontrada</h1>
+          <p className="mt-2 text-sm text-slate-500">
+            A categoria <strong>{grupoPai}</strong> não existe ou saiu do catálogo. Veja todas as
+            categorias disponíveis na página inicial.
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            <Link to="/" className="btn-accent rounded-lg px-5 py-2.5 text-sm font-bold">
+              Ir para o início
+            </Link>
+            <Link
+              to="/categoria/todos"
+              className="rounded-lg border px-5 py-2.5 text-sm font-bold text-brand hover:bg-slate-50"
+            >
+              Ver todas as categorias
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="mx-auto max-w-[1480px] px-4 py-8 lg:px-8">
       <nav className="mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -168,6 +206,15 @@ export default function CategoryPage() {
           Solicitar orçamento
         </Link>
       </div>
+      {!catPronta && (
+        <div className="surface mb-5 p-5">
+          {carregando ? (
+            <CarregandoCompacto texto="Carregando catálogo…" />
+          ) : (
+            <ListaErro tentarNovamente={tentarNovamente} mensagem={erro ?? undefined} />
+          )}
+        </div>
+      )}
       <div className="grid gap-7 lg:grid-cols-[240px_1fr]">
         <aside className="surface hidden h-fit p-5 lg:block">
           <div className="mb-5 flex items-center gap-2 border-b pb-4 font-bold text-brand">

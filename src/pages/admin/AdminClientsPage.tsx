@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Download, Eye, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
+import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import { FormularioCliente } from '@/components/FormularioCliente'
 import { dataBR, downloadTexto, escapaCsv, normaliza } from '@/lib/format'
 import { checarClienteDuplicado } from '@/lib/duplicidade'
@@ -34,7 +35,7 @@ const CAB =
   'codigo;fantasia;razaoSocial;cnpjCpf;endereco;numero;bairro;cidade;uf;cep;regiao;vendedorPrincipal;whatsapp;nomeComprador;nomeDono'
 export default function AdminClientsPage() {
   const { banco, atualizarBanco } = useSolar()
-  useColecoes(['clientes'])
+  const { status, tentarNovamente } = useColecoes(['clientes'])
   const [busca, setBusca] = useState('')
   const [regiao, setRegiao] = useState('')
   const [uf, setUf] = useState('')
@@ -233,72 +234,86 @@ export default function AdminClientsPage() {
           </select>
         </div>
       </section>
-      <section className="surface mt-5 overflow-x-auto">
-        <table className="w-full min-w-[1140px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Cliente</th>
-              <th className="px-4 py-3">Documento</th>
-              <th className="px-4 py-3">Localidade</th>
-              <th className="px-4 py-3">Região</th>
-              <th className="px-4 py-3">Vendedor</th>
-              <th className="px-4 py-3">Contato</th>
-              <th className="px-4 py-3">Origem</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {clientes.map((c) => (
-              <tr key={c.codigo} className="border-t">
-                <td className="px-4 py-3">
-                  <strong className="text-brand">
-                    {c.codigo} · {c.fantasia}
-                  </strong>
-                  <p className="text-xs text-slate-400">{c.razaoSocial}</p>
-                </td>
-                <td className="px-4 py-3">{c.cnpjCpf}</td>
-                <td className="px-4 py-3">
-                  {c.cidade}/{c.uf}
-                </td>
-                <td className="px-4 py-3">{c.regiao}</td>
-                <td className="px-4 py-3">
-                  {banco.vendedores.find((v) => v.id === c.vendedorPrincipal)?.nome}
-                </td>
-                <td className="px-4 py-3">{c.whatsapp}</td>
-                <td className="px-4 py-3 text-xs">
-                  {c.cadastradoPor === 'vendedor' ? (
-                    <span className="rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-700">
-                      Cadastrado por vendedor
-                      {c.cadastradoPorNome ? ` · ${c.cadastradoPorNome}` : ''}
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-slate-100 px-2 py-1 font-semibold text-slate-500">
-                      Base Solar
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-1">
-                    <button
-                      onClick={() => setHistorico(c)}
-                      className="rounded border p-2"
-                      title="Histórico"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                    </button>
-                    <button onClick={() => setEdicao(c)} className="rounded border p-2">
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button onClick={() => excluir(c)} className="rounded border p-2 text-red-600">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </td>
+      {status !== 'pronto' && (
+        <div className="mt-5">
+          {status === 'carregando' ? (
+            <ListaCarregando linhas={8} />
+          ) : (
+            <ListaErro tentarNovamente={tentarNovamente} />
+          )}
+        </div>
+      )}
+      {status === 'pronto' && (
+        <section className="surface mt-5 overflow-x-auto">
+          <table className="w-full min-w-[1140px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Cliente</th>
+                <th className="px-4 py-3">Documento</th>
+                <th className="px-4 py-3">Localidade</th>
+                <th className="px-4 py-3">Região</th>
+                <th className="px-4 py-3">Vendedor</th>
+                <th className="px-4 py-3">Contato</th>
+                <th className="px-4 py-3">Origem</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody>
+              {clientes.map((c) => (
+                <tr key={c.codigo} className="border-t">
+                  <td className="px-4 py-3">
+                    <strong className="text-brand">
+                      {c.codigo} · {c.fantasia}
+                    </strong>
+                    <p className="text-xs text-slate-400">{c.razaoSocial}</p>
+                  </td>
+                  <td className="px-4 py-3">{c.cnpjCpf}</td>
+                  <td className="px-4 py-3">
+                    {c.cidade}/{c.uf}
+                  </td>
+                  <td className="px-4 py-3">{c.regiao}</td>
+                  <td className="px-4 py-3">
+                    {banco.vendedores.find((v) => v.id === c.vendedorPrincipal)?.nome}
+                  </td>
+                  <td className="px-4 py-3">{c.whatsapp}</td>
+                  <td className="px-4 py-3 text-xs">
+                    {c.cadastradoPor === 'vendedor' ? (
+                      <span className="rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-700">
+                        Cadastrado por vendedor
+                        {c.cadastradoPorNome ? ` · ${c.cadastradoPorNome}` : ''}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-slate-100 px-2 py-1 font-semibold text-slate-500">
+                        Base Solar
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1">
+                      <button
+                        onClick={() => setHistorico(c)}
+                        className="rounded border p-2"
+                        title="Histórico"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </button>
+                      <button onClick={() => setEdicao(c)} className="rounded border p-2">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => excluir(c)}
+                        className="rounded border p-2 text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {edicao && (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4">
           <div className="w-full max-w-3xl rounded-lg bg-white p-6">

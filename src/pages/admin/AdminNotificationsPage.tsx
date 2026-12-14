@@ -1,5 +1,6 @@
 import { Mail, RotateCcw } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
+import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import { dataHoraBR } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
@@ -7,7 +8,7 @@ import { useColecoes } from '@/store/use-colecoes'
 export default function AdminNotificationsPage() {
   const { banco, notificarDocumento } = useSolar()
   // fila de envios + documentos (botão de reenvio usa o primeiro)
-  useColecoes(['notificacoes', 'documentos'])
+  const { status, tentarNovamente } = useColecoes(['notificacoes', 'documentos'])
   const abrir = (destinatario: string, assunto: string, corpo: string) =>
     window.open(
       `mailto:${encodeURIComponent(destinatario)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`,
@@ -30,11 +31,22 @@ export default function AdminNotificationsPage() {
         )
       }
     >
-      <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800">
-        <strong>Funcionamento transparente:</strong> cada criação e mudança de status gera um
-        registro abaixo. O mailto solicita ao aplicativo de e-mail do dispositivo que prepare a
-        mensagem; o envio final depende da confirmação do usuário.
-      </div>
+      {status !== 'pronto' && (
+        <div className="mb-5">
+          {status === 'carregando' ? (
+            <ListaCarregando linhas={5} />
+          ) : (
+            <ListaErro tentarNovamente={tentarNovamente} />
+          )}
+        </div>
+      )}
+      {status === 'pronto' && (
+        <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800">
+          <strong>Funcionamento transparente:</strong> cada criação e mudança de status gera um
+          registro abaixo. O mailto solicita ao aplicativo de e-mail do dispositivo que prepare a
+          mensagem; o envio final depende da confirmação do usuário.
+        </div>
+      )}
       <section className="surface overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
