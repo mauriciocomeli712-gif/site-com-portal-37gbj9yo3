@@ -162,6 +162,31 @@ const cabecalhoTabela = (doc: jsPDF, y: number, larguraUtil: number) => {
 
 const limiteY = (doc: jsPDF) => doc.internal.pageSize.getHeight() - ALTURA_RODAPE
 
+type LinhaTotal = [string, string, boolean]
+
+/**
+ * Monta as linhas do bloco de totais. `rotuloFinanceiro` já vem quebrado em
+ * várias linhas de texto (quando o acréscimo existe): a primeira leva o valor,
+ * as seguintes continuam o rótulo — cada uma com seu próprio y, sem colisão.
+ * Sem acréscimo financeiro, nenhuma linha extra é gerada (layout como antes).
+ */
+const linhasDeTotais = (documento: Documento, rotuloFinanceiro: string[]): LinhaTotal[] => [
+  ['Subtotal', moeda(documento.subtotal), false],
+  ...(documento.descontoGeral
+    ? ([['Desconto', `- ${moeda(documento.descontoGeral)}`, false]] as LinhaTotal[])
+    : []),
+  ...(documento.acrescimoGeral
+    ? ([['Acréscimo', moeda(documento.acrescimoGeral), false]] as LinhaTotal[])
+    : []),
+  ...(rotuloFinanceiro.length
+    ? ([
+        [rotuloFinanceiro[0], `+ ${moeda(documento.acrescimoFinanceiro?.valor ?? 0)}`, false],
+        ...rotuloFinanceiro.slice(1).map((parte) => [parte, '', false] as LinhaTotal),
+      ] as LinhaTotal[])
+    : []),
+  [rotuloFinanceiro.length ? 'TOTAL FINAL (COM ACRÉSCIMO)' : 'TOTAL', moeda(documento.total), true],
+]
+
 export const gerarPdfDocumento = async (
   documento: Documento,
   cliente: Cliente | undefined,
@@ -326,43 +351,34 @@ export const gerarPdfDocumento = async (
   // ---------- totais ----------
   y += 5
   const alturaBloco = 9
-  const linhas: Array<[string, string, boolean]> = [
-    ['Subtotal', moeda(documento.subtotal), false],
-    ...(documento.descontoGeral
-      ? ([['Desconto', `- ${moeda(documento.descontoGeral)}`, false]] as Array<
-          [string, string, boolean]
-        >)
-      : []),
-    ...(documento.acrescimoGeral
-      ? ([['Acréscimo', moeda(documento.acrescimoGeral), false]] as Array<
-          [string, string, boolean]
-        >)
-      : []),
-    ...(documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
-      ? ([
-          [
-            `Acréscimo financeiro${documento.acrescimoFinanceiro.condicaoNome ? ` (${documento.acrescimoFinanceiro.condicaoNome})` : ''} — ${rotuloAcrescimoSnapshot(documento.acrescimoFinanceiro)}`,
-            `+ ${moeda(documento.acrescimoFinanceiro.valor)}`,
-            false,
-          ],
-        ] as Array<[string, string, boolean]>)
-      : []),
-    [
-      documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
-        ? 'TOTAL FINAL (COM ACRÉSCIMO)'
-        : 'TOTAL',
-      moeda(documento.total),
-      true,
-    ],
-  ]
+  // Cada linha de total tem seu próprio y: rótulo à esquerda, valor à direita.
+  // O rótulo longo do acréscimo financeiro é quebrado em quantas linhas forem
+  // precisas (splitTextToSize) e o valor acompanha a PRIMEIRA dessas linhas —
+  // nada se sobrepõe, e o bloco laranja do total só começa depois da última.
+  const rotuloFinanceiro = (snapshot: NonNullable<Documento['acrescimoFinanceiro']>): string[] => {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.5)
+    const partes = [
+      'Acréscimo financeiro',
+      snapshot.condicaoNome ? `(${snapshot.condicaoNome})` : '',
+      rotuloAcrescimoSnapshot(snapshot),
+    ].filter(Boolean)
+    return doc.splitTextToSize(partes.join(' '), 80) as string[]
+  }
+  const linhasTotais = linhasDeTotais(
+    documento,
+    documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
+      ? rotuloFinanceiro(documento.acrescimoFinanceiro)
+      : [],
+  )
   // garante espaço para o bloco de totais + condições antes do rodapé
   const alturaBlocoTotais =
-    linhas.reduce((soma, [, , destaque]) => soma + (destaque ? alturaBloco : 6.5), 0) + 2
+    linhasTotais.reduce((soma, [, , destaque]) => soma + (destaque ? alturaBloco : 6.5), 0) + 2
   if (y + alturaBlocoTotais > limiteY(doc)) {
     doc.addPage()
     y = 20
   }
-  for (const [rotulo, valor, destaque] of linhas) {
+  for (const [rotulo, valor, destaque] of linhasTotais) {
     if (destaque) {
       doc.setFillColor(...LARANJA)
       doc.roundedRect(largura - MARGEM - 78, y, 78, alturaBloco, 1.5, 1.5, 'F')
