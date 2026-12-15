@@ -172,6 +172,10 @@ export interface ItemDocumento {
   total: number
   /** Prazo de entrega negociado do item, em dias (usado na aprovação pelo gestor). */
   prazoDias?: number
+  /** Unitário JÁ carregado com o acréscimo financeiro da emissão (snapshot da
+   *  nota do PDF/detalhe). precoNegociado permanece SEM o acréscimo (base de
+   *  comissão, piso e teto). Ausente = sem acréscimo na emissão. */
+  precoUnitarioFinal?: number
 }
 
 export interface LinhaComissao {

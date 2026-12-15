@@ -9,7 +9,7 @@ import type {
 } from '@/types'
 import { moeda, dataBR } from '@/lib/format'
 import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
-import { rotuloAcrescimoSnapshot } from '@/lib/acrescimo'
+import { notaAcrescimoItens, unitarioDoItem } from '@/lib/acrescimo'
 
 const AZUL = [15, 42, 71] as const
 const LARANJA = [234, 88, 12] as const
@@ -164,41 +164,24 @@ const limiteY = (doc: jsPDF) => doc.internal.pageSize.getHeight() - ALTURA_RODAP
 
 type LinhaTotal = [string, string, boolean]
 
-/**
- * Monta as linhas do bloco de totais. `rotuloFinanceiro` já vem quebrado em
- * várias linhas de texto (quando o acréscimo existe): a primeira leva o valor,
- * as seguintes continuam o rótulo — cada uma com seu próprio y, sem colisão.
- * Sem acréscimo financeiro, nenhuma linha extra é gerada (layout como antes).
- * v0.0.114: a quebra usa a LARGURA REAL disponível para o rótulo dentro do
- * bloco (78 mm menos recuo de 4 mm à esquerda e 34 mm reservados ao valor),
- * não uma constante solta de 80 mm — que era maior que o próprio bloco e
- * desenhava a primeira linha por cima do valor.
- */
 const BLOCO_TOTAIS_LARGURA = 78
 const ROTULO_RECUO = 4
-const VALOR_RESERVA_1A_LINHA = 34 // espaço do valor "+ R$ …" na linha do rótulo
 
 /**
- * Monta as linhas do bloco de totais. `rotuloFinanceiro` já vem quebrado em
- * várias linhas de texto (quando o acréscimo existe): a primeira leva o valor,
- * as seguintes continuam o rótulo — cada uma com seu próprio y, sem colisão.
- * Sem acréscimo financeiro, nenhuma linha extra é gerada (layout como antes).
+ * Linhas do bloco de totais. O acréscimo financeiro NÃO tem mais linha própria:
+ * ele fica embutido no preço unitário de cada item (precoUnitarioFinal) e é
+ * explicado pela nota de transparência no rodapé dos itens. Sem acréscimo,
+ * nenhuma linha nova é gerada (layout como sempre foi).
  */
-const linhasDeTotais = (documento: Documento, rotuloFinanceiro: string[]): LinhaTotal[] => [
-  ['Subtotal', moeda(documento.subtotal), false],
+const linhasDeTotais = (documento: Documento): LinhaTotal[] => [
+  ...(documento.subtotal ? ([['Subtotal', moeda(documento.subtotal), false]] as LinhaTotal[]) : []),
   ...(documento.descontoGeral
     ? ([['Desconto', `- ${moeda(documento.descontoGeral)}`, false]] as LinhaTotal[])
     : []),
   ...(documento.acrescimoGeral
     ? ([['Acréscimo', moeda(documento.acrescimoGeral), false]] as LinhaTotal[])
     : []),
-  ...(rotuloFinanceiro.length
-    ? ([
-        [rotuloFinanceiro[0], `+ ${moeda(documento.acrescimoFinanceiro?.valor ?? 0)}`, false],
-        ...rotuloFinanceiro.slice(1).map((parte) => [parte, '', false] as LinhaTotal),
-      ] as LinhaTotal[])
-    : []),
-  [rotuloFinanceiro.length ? 'TOTAL FINAL (COM ACRÉSCIMO)' : 'TOTAL', moeda(documento.total), true],
+  ['TOTAL FINAL', moeda(documento.total), true],
 ]
 
 export const gerarPdfDocumento = async (
@@ -342,8 +325,14 @@ export const gerarPdfDocumento = async (
     doc.setFontSize(8)
     doc.setTextColor(...TEXTO)
     doc.text(String(item.quantidade), colunas[2].x, y + 5, { align: 'right' })
-    doc.text(moeda(item.precoNegociado), colunas[3].x, y + 5, { align: 'right' })
-    doc.text(moeda(item.total), colunas[4].x, y + 5, { align: 'right' })
+    // unitário carregado: snapshot precoUnitarioFinal (emissões novas, financeiro
+    // embutido) ou negociado × (1 + %) em documentos antigos — sem acréscimo,
+    // devolve o negociado puro (linha idêntica à de antes)
+    const unitario = unitarioDoItem(item, documento)
+    doc.text(moeda(unitario), colunas[3].x, y + 5, { align: 'right' })
+    doc.text(moeda(Math.round(unitario * item.quantidade * 100) / 100), colunas[4].x, y + 5, {
+      align: 'right',
+    })
     return y + alturaLinha
   }
 
@@ -362,50 +351,30 @@ export const gerarPdfDocumento = async (
     y = desenharLinha(indice, item)
   })
 
+  // ---------- nota de transparência dos itens (Opção A) ----------
+  // "Os preços deste documento já incluem acréscimo financeiro de 6,27%
+  // referente à condição: Boleto 30/60/90" — só quando a emissão teve acréscimo
+  if (documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0) {
+    const nota = doc.splitTextToSize(
+      notaAcrescimoItens(documento.acrescimoFinanceiro, documento.tipo),
+      larguraUtil,
+    ) as string[]
+    doc.setFont('helvetica', 'italic')
+    doc.setFontSize(7.3)
+    doc.setTextColor(...CINZA)
+    // garante espaço para nota + bloco de totais antes do rodapé
+    if (y + nota.length * 3.4 + 12 + 9 > limiteY(doc)) {
+      doc.addPage()
+      y = 20
+    }
+    doc.text(nota, MARGEM, y)
+    y += nota.length * 3.4 + 2
+  }
+
   // ---------- totais ----------
   y += 5
   const alturaBloco = 9
-  // Cada linha de total tem seu próprio y: rótulo à esquerda, valor à direita.
-  // O rótulo longo do acréscimo financeiro é quebrado em quantas linhas forem
-  // precisas (splitTextToSize) e o valor acompanha a PRIMEIRA dessas linhas —
-  // nada se sobrepõe, e o bloco laranja do total só começa depois da última.
-  // Quebra o rótulo do acréscimo financeiro respeitando a geometria REAL do
-  // bloco: a 1ª linha divide em BLOCO_TOTAIS_LARGURA − recuo − reserva do
-  // VALOR (que é desenhado na mesma linha); as linhas de continuação usam
-  // quase todo o bloco. A largura antiga (80 mm) era MAIOR que o bloco
-  // (78 mm) e a 1ª linha cobria o valor — causa do PDF "embaralhado".
-  const rotuloFinanceiro = (snapshot: NonNullable<Documento['acrescimoFinanceiro']>): string[] => {
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8.5)
-    const texto = [
-      'Acréscimo financeiro',
-      snapshot.condicaoNome ? `(${snapshot.condicaoNome})` : '',
-      rotuloAcrescimoSnapshot(snapshot),
-    ]
-      .filter(Boolean)
-      .join(' ')
-    const larguraContinuacao = BLOCO_TOTAIS_LARGURA - ROTULO_RECUO * 2
-    const larguraPrimeira = larguraContinuacao - VALOR_RESERVA_1A_LINHA
-    const palavras = texto.split(' ')
-    const primeira: string[] = []
-    while (
-      palavras.length &&
-      doc.getTextWidth([...primeira, palavras[0]].join(' ')) <= larguraPrimeira
-    ) {
-      primeira.push(palavras.shift() as string)
-    }
-    // palavra única mais larga que a 1ª linha: entra sozinha mesmo assim
-    if (!primeira.length && palavras.length) primeira.push(palavras.shift() as string)
-    const resto = palavras.join(' ')
-    if (!resto) return primeira
-    return [primeira.join(' '), ...(doc.splitTextToSize(resto, larguraContinuacao) as string[])]
-  }
-  const linhasTotais = linhasDeTotais(
-    documento,
-    documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
-      ? rotuloFinanceiro(documento.acrescimoFinanceiro)
-      : [],
-  )
+  const linhasTotais = linhasDeTotais(documento)
   // garante espaço para o bloco de totais + condições antes do rodapé
   const alturaBlocoTotais =
     linhasTotais.reduce((soma, [, , destaque]) => soma + (destaque ? alturaBloco : 6.5), 0) + 2
@@ -426,18 +395,8 @@ export const gerarPdfDocumento = async (
         'F',
       )
       doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10.5)
       doc.setTextColor(255, 255, 255)
-      // "TOTAL FINAL (COM ACRÉSCIMO)" em 10.5pt + o valor não cabem juntos nos
-      // 78 mm do bloco: reduz a fonte (mínimo 7.5pt) até rótulo e valor caberem
-      // lado a lado sem se cruzarem.
-      let corpoRotulo = 10.5
-      doc.setFontSize(corpoRotulo)
-      const larguraValor = doc.getTextWidth(valor)
-      const larguraDisponivel = BLOCO_TOTAIS_LARGURA - ROTULO_RECUO * 2
-      while (corpoRotulo > 7.5 && doc.getTextWidth(rotulo) + larguraValor + 2 > larguraDisponivel) {
-        corpoRotulo -= 0.5
-        doc.setFontSize(corpoRotulo)
-      }
       doc.text(rotulo, largura - MARGEM - BLOCO_TOTAIS_LARGURA + ROTULO_RECUO, y + 6)
       doc.text(valor, largura - MARGEM - ROTULO_RECUO, y + 6, { align: 'right' })
     } else {

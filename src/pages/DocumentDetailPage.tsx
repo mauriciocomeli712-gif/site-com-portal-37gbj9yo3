@@ -23,7 +23,7 @@ import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
 import type { AlteracaoGestor } from '@/types'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
-import { rotuloAcrescimoSnapshot } from '@/lib/acrescimo'
+import { notaAcrescimoItens, unitarioDoItem } from '@/lib/acrescimo'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
 import type { StatusDocumento } from '@/types'
@@ -471,22 +471,31 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
               </tr>
             </thead>
             <tbody>
-              {documento.itens.map((item) => (
-                <tr key={item.codigo} className="border-b">
-                  <td className="py-4">
-                    <strong className="text-brand">{item.codigo}</strong>
-                    <br />
-                    <span>{item.descricao}</span>
-                  </td>
-                  <td className="py-4 tabular">
-                    T{numeroDaTabela(banco.tabelas, tabelaDoItem(item, documento.tabelaPreco))}
-                  </td>
-                  <td className="py-4 text-right tabular">{item.quantidade}</td>
-                  <td className="py-4 text-right tabular">{moeda(item.precoTabela)}</td>
-                  <td className="py-4 text-right tabular">{moeda(item.precoNegociado)}</td>
-                  <td className="py-4 text-right font-bold tabular">{moeda(item.total)}</td>
-                </tr>
-              ))}
+              {documento.itens.map((item) => {
+                // unitário carregado: snapshot precoUnitarioFinal (emissões novas,
+                // financeiro embutido) ou negociado × (1 + %) em documentos antigos
+                // que gravaram o acréscimo só no total — pedidos sem acréscimo
+                // devolvem o negociado puro (layout idêntico ao de hoje)
+                const unitario = unitarioDoItem(item, documento)
+                return (
+                  <tr key={item.codigo} className="border-b">
+                    <td className="py-4">
+                      <strong className="text-brand">{item.codigo}</strong>
+                      <br />
+                      <span>{item.descricao}</span>
+                    </td>
+                    <td className="py-4 tabular">
+                      T{numeroDaTabela(banco.tabelas, tabelaDoItem(item, documento.tabelaPreco))}
+                    </td>
+                    <td className="py-4 text-right tabular">{item.quantidade}</td>
+                    <td className="py-4 text-right tabular">{moeda(item.precoTabela)}</td>
+                    <td className="py-4 text-right tabular">{moeda(unitario)}</td>
+                    <td className="py-4 text-right font-bold tabular">
+                      {moeda(Math.round(unitario * item.quantidade * 100) / 100)}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -519,26 +528,12 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
               <strong>+ {moeda(documento.acrescimoGeral)}</strong>
             </div>
             {documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0 && (
-              <div className="flex justify-between text-green-700">
-                <span>
-                  Acréscimo financeiro
-                  {documento.acrescimoFinanceiro.condicaoNome
-                    ? ` (${documento.acrescimoFinanceiro.condicaoNome})`
-                    : ''}
-                  <br />
-                  <span className="text-xs font-normal">
-                    {rotuloAcrescimoSnapshot(documento.acrescimoFinanceiro)}
-                  </span>
-                </span>
-                <strong>+ {moeda(documento.acrescimoFinanceiro.valor)}</strong>
-              </div>
+              <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+                {notaAcrescimoItens(documento.acrescimoFinanceiro, documento.tipo)}
+              </p>
             )}
             <div className="mt-3 flex justify-between border-t pt-3 text-xl text-brand">
-              <span className="font-bold">
-                {documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
-                  ? 'Total final (com acréscimo)'
-                  : 'Total'}
-              </span>
+              <span className="font-bold">Total final</span>
               <strong>{moeda(documento.total)}</strong>
             </div>
           </div>
