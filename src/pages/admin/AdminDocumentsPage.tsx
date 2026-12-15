@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Download, Eye, Search } from 'lucide-react'
+import { Download, Eye, Search, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AdminPage } from '@/components/AdminPage'
 import { ErroTela } from '@/components/ErroTela'
@@ -7,12 +7,14 @@ import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { dataBR, downloadTexto, escapaCsv, moeda, normaliza } from '@/lib/format'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
+import pb from '@/lib/pocketbase/client'
+import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
 import type { StatusDocumento, TipoDocumento } from '@/types'
 
 export default function AdminDocumentsPage() {
-  const { banco } = useSolar()
+  const { banco, recarregar } = useSolar()
   // lista + filtros usam documentos, clientes e vendedores
   const {
     status: statusColecoes,
@@ -23,6 +25,7 @@ export default function AdminDocumentsPage() {
   const [tipo, setTipo] = useState<'todos' | TipoDocumento>('todos')
   const [status, setStatus] = useState<'todos' | StatusDocumento>('todos')
   const [vendedor, setVendedor] = useState('')
+  const [excluindoId, setExcluindoId] = useState('')
   const documentos = useMemo(
     () =>
       banco.documentos
@@ -51,6 +54,37 @@ export default function AdminDocumentsPage() {
     [banco, busca, tipo, status, vendedor],
   )
   const vendedorPorId = (id: string) => banco.vendedores.find((v) => v.id === id)
+  const excluir = async (doc: (typeof documentos)[number]) => {
+    if (!window.confirm(`Excluir ${doc.numero ?? 'documento'}? Esta ação não pode ser desfeita.`))
+      return
+    setExcluindoId(doc.id)
+    try {
+      // sessão PocketBase antes do delete (DELETE anônimo devolve 404) e, se o
+      // token morreu entre a checagem e a chamada, renova e tenta DE NOVO —
+      // "The requested resource wasn't found" em registro existente é 99% sessão
+      await garantirAuthPb()
+      try {
+        await pb.collection('documentos').delete(doc.id)
+      } catch (primeiro) {
+        const status = (primeiro as { status?: number }).status
+        if (status !== 404) throw primeiro
+        // 404 em registro que a tela acabou de listar pode ser token válido só
+        // no formato: força reautenticação e repete a exclusão do MESMO id
+        pb.authStore.clear()
+        await garantirAuthPb()
+        await pb.collection('documentos').delete(doc.id)
+      }
+      recarregar()
+    } catch (erro) {
+      alert(
+        `Falha ao excluir o documento ${doc.numero ?? doc.id}: ${
+          erro instanceof Error ? erro.message : 'erro desconhecido'
+        }. Se o erro persistir, recarregue a página (F5) e tente novamente.`,
+      )
+    } finally {
+      setExcluindoId('')
+    }
+  }
   const exportar = () => {
     const cab =
       'numero;tipo;status;data;cliente;vendedor;tabela;subtotal;descontoGeral;acrescimoGeral;total;pedidoOrigem'
@@ -220,6 +254,15 @@ export default function AdminDocumentsPage() {
                             <Eye className="h-4 w-4" />
                             Abrir
                           </Link>
+                          <button
+                            onClick={() => excluir(doc)}
+                            disabled={excluindoId === doc.id}
+                            aria-label={`Excluir documento ${doc.numero}`}
+                            className="flex items-center gap-1 text-xs font-bold text-red-600 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Excluir
+                          </button>
                         </div>
                       </td>
                     </tr>
