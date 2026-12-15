@@ -169,6 +169,20 @@ type LinhaTotal = [string, string, boolean]
  * várias linhas de texto (quando o acréscimo existe): a primeira leva o valor,
  * as seguintes continuam o rótulo — cada uma com seu próprio y, sem colisão.
  * Sem acréscimo financeiro, nenhuma linha extra é gerada (layout como antes).
+ * v0.0.114: a quebra usa a LARGURA REAL disponível para o rótulo dentro do
+ * bloco (78 mm menos recuo de 4 mm à esquerda e 34 mm reservados ao valor),
+ * não uma constante solta de 80 mm — que era maior que o próprio bloco e
+ * desenhava a primeira linha por cima do valor.
+ */
+const BLOCO_TOTAIS_LARGURA = 78
+const ROTULO_RECUO = 4
+const VALOR_RESERVA_1A_LINHA = 34 // espaço do valor "+ R$ …" na linha do rótulo
+
+/**
+ * Monta as linhas do bloco de totais. `rotuloFinanceiro` já vem quebrado em
+ * várias linhas de texto (quando o acréscimo existe): a primeira leva o valor,
+ * as seguintes continuam o rótulo — cada uma com seu próprio y, sem colisão.
+ * Sem acréscimo financeiro, nenhuma linha extra é gerada (layout como antes).
  */
 const linhasDeTotais = (documento: Documento, rotuloFinanceiro: string[]): LinhaTotal[] => [
   ['Subtotal', moeda(documento.subtotal), false],
@@ -355,15 +369,36 @@ export const gerarPdfDocumento = async (
   // O rótulo longo do acréscimo financeiro é quebrado em quantas linhas forem
   // precisas (splitTextToSize) e o valor acompanha a PRIMEIRA dessas linhas —
   // nada se sobrepõe, e o bloco laranja do total só começa depois da última.
+  // Quebra o rótulo do acréscimo financeiro respeitando a geometria REAL do
+  // bloco: a 1ª linha divide em BLOCO_TOTAIS_LARGURA − recuo − reserva do
+  // VALOR (que é desenhado na mesma linha); as linhas de continuação usam
+  // quase todo o bloco. A largura antiga (80 mm) era MAIOR que o bloco
+  // (78 mm) e a 1ª linha cobria o valor — causa do PDF "embaralhado".
   const rotuloFinanceiro = (snapshot: NonNullable<Documento['acrescimoFinanceiro']>): string[] => {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8.5)
-    const partes = [
+    const texto = [
       'Acréscimo financeiro',
       snapshot.condicaoNome ? `(${snapshot.condicaoNome})` : '',
       rotuloAcrescimoSnapshot(snapshot),
-    ].filter(Boolean)
-    return doc.splitTextToSize(partes.join(' '), 80) as string[]
+    ]
+      .filter(Boolean)
+      .join(' ')
+    const larguraContinuacao = BLOCO_TOTAIS_LARGURA - ROTULO_RECUO * 2
+    const larguraPrimeira = larguraContinuacao - VALOR_RESERVA_1A_LINHA
+    const palavras = texto.split(' ')
+    const primeira: string[] = []
+    while (
+      palavras.length &&
+      doc.getTextWidth([...primeira, palavras[0]].join(' ')) <= larguraPrimeira
+    ) {
+      primeira.push(palavras.shift() as string)
+    }
+    // palavra única mais larga que a 1ª linha: entra sozinha mesmo assim
+    if (!primeira.length && palavras.length) primeira.push(palavras.shift() as string)
+    const resto = palavras.join(' ')
+    if (!resto) return primeira
+    return [primeira.join(' '), ...(doc.splitTextToSize(resto, larguraContinuacao) as string[])]
   }
   const linhasTotais = linhasDeTotais(
     documento,
@@ -381,18 +416,36 @@ export const gerarPdfDocumento = async (
   for (const [rotulo, valor, destaque] of linhasTotais) {
     if (destaque) {
       doc.setFillColor(...LARANJA)
-      doc.roundedRect(largura - MARGEM - 78, y, 78, alturaBloco, 1.5, 1.5, 'F')
+      doc.roundedRect(
+        largura - MARGEM - BLOCO_TOTAIS_LARGURA,
+        y,
+        BLOCO_TOTAIS_LARGURA,
+        alturaBloco,
+        1.5,
+        1.5,
+        'F',
+      )
       doc.setFont('helvetica', 'bold')
-      doc.setFontSize(10.5)
       doc.setTextColor(255, 255, 255)
-      doc.text(rotulo, largura - MARGEM - 74, y + 6)
-      doc.text(valor, largura - MARGEM - 4, y + 6, { align: 'right' })
+      // "TOTAL FINAL (COM ACRÉSCIMO)" em 10.5pt + o valor não cabem juntos nos
+      // 78 mm do bloco: reduz a fonte (mínimo 7.5pt) até rótulo e valor caberem
+      // lado a lado sem se cruzarem.
+      let corpoRotulo = 10.5
+      doc.setFontSize(corpoRotulo)
+      const larguraValor = doc.getTextWidth(valor)
+      const larguraDisponivel = BLOCO_TOTAIS_LARGURA - ROTULO_RECUO * 2
+      while (corpoRotulo > 7.5 && doc.getTextWidth(rotulo) + larguraValor + 2 > larguraDisponivel) {
+        corpoRotulo -= 0.5
+        doc.setFontSize(corpoRotulo)
+      }
+      doc.text(rotulo, largura - MARGEM - BLOCO_TOTAIS_LARGURA + ROTULO_RECUO, y + 6)
+      doc.text(valor, largura - MARGEM - ROTULO_RECUO, y + 6, { align: 'right' })
     } else {
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(8.5)
       doc.setTextColor(...AZUL)
-      doc.text(rotulo, largura - MARGEM - 74, y + 4.5)
-      doc.text(valor, largura - MARGEM - 4, y + 4.5, { align: 'right' })
+      doc.text(rotulo, largura - MARGEM - BLOCO_TOTAIS_LARGURA + ROTULO_RECUO, y + 4.5)
+      doc.text(valor, largura - MARGEM - ROTULO_RECUO, y + 4.5, { align: 'right' })
     }
     y += destaque ? alturaBloco + 2 : 6.5
   }

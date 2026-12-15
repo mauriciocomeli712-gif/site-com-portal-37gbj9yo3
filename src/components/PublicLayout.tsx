@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Menu, Search, ShieldCheck, UserRound, X } fr
 import { SolarLogo } from '@/components/SolarLogo'
 import { linkWhatsapp, useSolar } from '@/store/SolarStore'
 import { slug } from '@/lib/format'
+import { VERSAO } from '@/lib/versao'
 
 export function PublicLayout() {
   const { banco } = useSolar()
@@ -277,7 +278,8 @@ export function PublicLayout() {
               reservados.
             </span>{' '}
             <span className="mx-2">·</span> <ShieldCheck className="inline h-4 w-4" />{' '}
-            <span>Portal com persistência local protegida por perfil.</span>
+            <span>Portal com persistência local protegida por perfil.</span>{' '}
+            <span className="mx-2">·</span> <span title={`Build ${VERSAO}`}>v{VERSAO}</span>
           </div>
         </footer>
       )}

@@ -30,6 +30,7 @@ import {
 import { SolarLogo } from '@/components/SolarLogo'
 import { useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
+import { VERSAO } from '@/lib/versao'
 import type { ColecaoSecundaria } from '@/lib/pb-data'
 
 /** Coleções que o painel (admin/vendedor) consulta, em uma única chamada sob demanda. */
@@ -129,6 +130,13 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
+        {/* marcador de versão do build: confirma em qual bundle o navegador está */}
+        <div
+          className={`pb-1 text-[10px] text-slate-400 ${recolhido ? 'hidden' : 'px-3'}`}
+          title={`Build ${VERSAO}`}
+        >
+          v{VERSAO}
+        </div>
         <div className="border-t border-white/10 p-3">
           <button
             onClick={sair}
