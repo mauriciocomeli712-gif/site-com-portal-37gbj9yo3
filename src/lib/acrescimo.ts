@@ -1,9 +1,4 @@
-import type {
-  AcrescimoFinanceiroDocumento,
-  CondicaoPagamento,
-  Documento,
-  ItemDocumento,
-} from '@/types'
+import type { AcrescimoFinanceiroDocumento, CondicaoPagamento } from '@/types'
 
 /**
  * Acréscimo financeiro de condições de pagamento:
@@ -13,9 +8,8 @@ import type {
  * Percentual zero ou condição sem configuração = sem acréscimo (total igual
  * ao comportamento anterior — pedidos antigos continuam somando igual).
  *
- * Desde a v0.0.115 o acréscimo NÃO gera mais linha própria nos totais: ele é
- * embutido no preço unitário de cada item (snapshot precoUnitarioFinal) e
- * explicado pela nota de transparência (notaAcrescimoItens).
+ * O acréscimo NÃO entra no preço unitário dos itens: aparece como linha própria
+ * no bloco de totais ("Acréscimo financeiro (X%)"), antes do TOTAL FINAL.
  */
 
 /** Meses de financiamento do prazo: teto(dias/30), mínimo 1. */
@@ -69,41 +63,6 @@ export const rotuloAcrescimo = (
 const percentualTxt = (v: number): string => {
   const fixado = Math.round(v * 100) / 100
   return `${String(fixado).replace('.', ',')}%`
-}
-
-/** Unitário EXIBIDO de um item do documento: o snapshot precoUnitarioFinal
- *  quando existe (emissões novas) e, em documentos antigos que gravaram só o
- *  acréscimo no total, o negociado × (1 + %) — mesma matemática do esquema
- *  atual, pois a base do acréscimo era exatamente a soma dos líquidos. */
-export const unitarioDoItem = (
-  item: Pick<ItemDocumento, 'precoUnitarioFinal' | 'precoNegociado'>,
-  documento: Pick<Documento, 'acrescimoFinanceiro'>,
-): number => {
-  if (item.precoUnitarioFinal !== undefined) return item.precoUnitarioFinal
-  const p = documento.acrescimoFinanceiro?.percentual ?? 0
-  const fator = p > 0 ? 1 + p / 100 : 1
-  return Math.round(item.precoNegociado * fator * 100) / 100
-}
-
-/**
- * Nota de transparência dos itens (Opção A), a partir do snapshot gravado no
- * documento: usa só os dados da emissão, sem depender da condição atual.
- * Ex.: "Os preços deste orçamento já incluem acréscimo financeiro de 6,27%
- * referente à condição: Boleto 30/60/90". Vazia quando não há acréscimo.
- */
-export const notaAcrescimoItens = (
-  snapshot: AcrescimoFinanceiroDocumento,
-  tipo: Documento['tipo'] = 'orcamento',
-): string => {
-  if (!snapshot.percentual || snapshot.percentual <= 0) return ''
-  const documento = snapshot.condicaoNome ? `referente à condição: ${snapshot.condicaoNome}` : ''
-  return [
-    `Os preços deste ${tipo} já incluem acréscimo financeiro de`,
-    percentualTxt(snapshot.percentual),
-    documento,
-  ]
-    .filter(Boolean)
-    .join(' ')
 }
 
 /**

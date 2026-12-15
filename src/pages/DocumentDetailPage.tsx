@@ -23,7 +23,7 @@ import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
 import { dataBR, dataHoraBR, moeda, percentual } from '@/lib/format'
 import type { AlteracaoGestor } from '@/types'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
-import { notaAcrescimoItens, unitarioDoItem } from '@/lib/acrescimo'
+import { rotuloAcrescimoSnapshot } from '@/lib/acrescimo'
 import { linkWhatsapp, useDadosVendedor, useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
 import type { StatusDocumento } from '@/types'
@@ -472,11 +472,9 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
             </thead>
             <tbody>
               {documento.itens.map((item) => {
-                // unitário carregado: snapshot precoUnitarioFinal (emissões novas,
-                // financeiro embutido) ou negociado × (1 + %) em documentos antigos
-                // que gravaram o acréscimo só no total — pedidos sem acréscimo
-                // devolvem o negociado puro (layout idêntico ao de hoje)
-                const unitario = unitarioDoItem(item, documento)
+                // unitário EXIBIDO: sempre o negociado — o acréscimo financeiro
+                // aparece como linha própria no resumo de totais, nunca no unitário
+                const unitario = item.precoNegociado
                 return (
                   <tr key={item.codigo} className="border-b">
                     <td className="py-4">
@@ -528,9 +526,14 @@ export default function DocumentDetailPage({ admin = false }: { admin?: boolean 
               <strong>+ {moeda(documento.acrescimoGeral)}</strong>
             </div>
             {documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0 && (
-              <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">
-                {notaAcrescimoItens(documento.acrescimoFinanceiro, documento.tipo)}
-              </p>
+              <div className="flex justify-between">
+                <span className="text-slate-500">
+                  Acréscimo financeiro ({rotuloAcrescimoSnapshot(documento.acrescimoFinanceiro)})
+                </span>
+                <strong className="text-green-700">
+                  + {moeda(documento.acrescimoFinanceiro.valor)}
+                </strong>
+              </div>
             )}
             <div className="mt-3 flex justify-between border-t pt-3 text-xl text-brand">
               <span className="font-bold">Total final</span>

@@ -9,7 +9,7 @@ import type {
 } from '@/types'
 import { moeda, dataBR } from '@/lib/format'
 import { numeroDaTabela, tabelaDoItem } from '@/lib/tabelaItem'
-import { notaAcrescimoItens, unitarioDoItem } from '@/lib/acrescimo'
+import { rotuloAcrescimoSnapshot } from '@/lib/acrescimo'
 
 const AZUL = [15, 42, 71] as const
 const LARANJA = [234, 88, 12] as const
@@ -168,10 +168,9 @@ const BLOCO_TOTAIS_LARGURA = 78
 const ROTULO_RECUO = 4
 
 /**
- * Linhas do bloco de totais. O acréscimo financeiro NÃO tem mais linha própria:
- * ele fica embutido no preço unitário de cada item (precoUnitarioFinal) e é
- * explicado pela nota de transparência no rodapé dos itens. Sem acréscimo,
- * nenhuma linha nova é gerada (layout como sempre foi).
+ * Linhas do bloco de totais. O acréscimo financeiro tem linha(s) própria(s)
+ * antes do TOTAL FINAL (rótulo longo quebrado em várias linhas pelo desenho).
+ * Sem acréscimo, nenhuma linha nova é gerada (layout como sempre foi).
  */
 const linhasDeTotais = (documento: Documento): LinhaTotal[] => [
   ...(documento.subtotal ? ([['Subtotal', moeda(documento.subtotal), false]] as LinhaTotal[]) : []),
@@ -180,6 +179,15 @@ const linhasDeTotais = (documento: Documento): LinhaTotal[] => [
     : []),
   ...(documento.acrescimoGeral
     ? ([['Acréscimo', moeda(documento.acrescimoGeral), false]] as LinhaTotal[])
+    : []),
+  ...(documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0
+    ? ([
+        [
+          `Acréscimo financeiro (${rotuloAcrescimoSnapshot(documento.acrescimoFinanceiro)})`,
+          moeda(documento.acrescimoFinanceiro.valor),
+          false,
+        ],
+      ] as LinhaTotal[])
     : []),
   ['TOTAL FINAL', moeda(documento.total), true],
 ]
@@ -325,14 +333,15 @@ export const gerarPdfDocumento = async (
     doc.setFontSize(8)
     doc.setTextColor(...TEXTO)
     doc.text(String(item.quantidade), colunas[2].x, y + 5, { align: 'right' })
-    // unitário carregado: snapshot precoUnitarioFinal (emissões novas, financeiro
-    // embutido) ou negociado × (1 + %) em documentos antigos — sem acréscimo,
-    // devolve o negociado puro (linha idêntica à de antes)
-    const unitario = unitarioDoItem(item, documento)
-    doc.text(moeda(unitario), colunas[3].x, y + 5, { align: 'right' })
-    doc.text(moeda(Math.round(unitario * item.quantidade * 100) / 100), colunas[4].x, y + 5, {
-      align: 'right',
-    })
+    doc.text(moeda(item.precoNegociado), colunas[3].x, y + 5, { align: 'right' })
+    doc.text(
+      moeda(Math.round(item.precoNegociado * item.quantidade * 100) / 100),
+      colunas[4].x,
+      y + 5,
+      {
+        align: 'right',
+      },
+    )
     return y + alturaLinha
   }
 
@@ -351,33 +360,20 @@ export const gerarPdfDocumento = async (
     y = desenharLinha(indice, item)
   })
 
-  // ---------- nota de transparência dos itens (Opção A) ----------
-  // "Os preços deste documento já incluem acréscimo financeiro de 6,27%
-  // referente à condição: Boleto 30/60/90" — só quando a emissão teve acréscimo
-  if (documento.acrescimoFinanceiro && documento.acrescimoFinanceiro.percentual > 0) {
-    const nota = doc.splitTextToSize(
-      notaAcrescimoItens(documento.acrescimoFinanceiro, documento.tipo),
-      larguraUtil,
-    ) as string[]
-    doc.setFont('helvetica', 'italic')
-    doc.setFontSize(7.3)
-    doc.setTextColor(...CINZA)
-    // garante espaço para nota + bloco de totais antes do rodapé
-    if (y + nota.length * 3.4 + 12 + 9 > limiteY(doc)) {
-      doc.addPage()
-      y = 20
-    }
-    doc.text(nota, MARGEM, y)
-    y += nota.length * 3.4 + 2
-  }
-
   // ---------- totais ----------
   y += 5
   const alturaBloco = 9
   const linhasTotais = linhasDeTotais(documento)
-  // garante espaço para o bloco de totais + condições antes do rodapé
+  // altura real do bloco: rótulo longo do acréscimo financeiro pode quebrar em
+  // mais de uma linha (splitTextToSize na largura REAL da 1ª linha do bloco)
   const alturaBlocoTotais =
-    linhasTotais.reduce((soma, [, , destaque]) => soma + (destaque ? alturaBloco : 6.5), 0) + 2
+    linhasTotais.reduce((soma, [rotulo, , destaque]) => {
+      if (destaque) return soma + alturaBloco
+      const quebras = (
+        doc.splitTextToSize(rotulo, BLOCO_TOTAIS_LARGURA - ROTULO_RECUO - 34) as string[]
+      ).length
+      return soma + (quebras > 1 ? 6.5 * quebras : 6.5)
+    }, 0) + 2
   if (y + alturaBlocoTotais > limiteY(doc)) {
     doc.addPage()
     y = 20
@@ -397,14 +393,48 @@ export const gerarPdfDocumento = async (
       doc.setFont('helvetica', 'bold')
       doc.setFontSize(10.5)
       doc.setTextColor(255, 255, 255)
+      // TOTAL FINAL: reduz a fonte até rótulo + valor caberem lado a lado no
+      // bloco (mínimo 7.5pt) — nunca sobrepõem dentro do retângulo laranja
+      let tamanhoTotal = 10.5
+      while (tamanhoTotal > 7.5) {
+        doc.setFontSize(tamanhoTotal)
+        const larguraRotulo = doc.getTextWidth(rotulo)
+        const larguraValor = doc.getTextWidth(valor)
+        if (larguraRotulo + larguraValor <= BLOCO_TOTAIS_LARGURA - ROTULO_RECUO * 2) break
+        tamanhoTotal -= 0.5
+      }
+      doc.setFontSize(tamanhoTotal)
       doc.text(rotulo, largura - MARGEM - BLOCO_TOTAIS_LARGURA + ROTULO_RECUO, y + 6)
       doc.text(valor, largura - MARGEM - ROTULO_RECUO, y + 6, { align: 'right' })
     } else {
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(8.5)
       doc.setTextColor(...AZUL)
-      doc.text(rotulo, largura - MARGEM - BLOCO_TOTAIS_LARGURA + ROTULO_RECUO, y + 4.5)
+      // rótulo longo (ex.: "Acréscimo financeiro (2,09% ao mês (3 meses) = 6,27%)"):
+      // quebra em várias linhas na largura real — 1ª linha com reserva de 34mm
+      // para o valor, linhas de continuação com 70mm — e o valor fica na 1ª
+      const partes = doc.splitTextToSize(
+        rotulo,
+        BLOCO_TOTAIS_LARGURA - ROTULO_RECUO - 34,
+      ) as string[]
+      const linhasRotulo =
+        partes.length > 1
+          ? ([partes[0], ...doc.splitTextToSize(partes.slice(1).join(' '), 70)] as string[])
+          : partes
+      doc.text(
+        linhasRotulo[0] ?? '',
+        largura - MARGEM - BLOCO_TOTAIS_LARGURA + ROTULO_RECUO,
+        y + 4.5,
+      )
+      linhasRotulo.slice(1).forEach((parte, i) => {
+        doc.text(
+          parte,
+          largura - MARGEM - BLOCO_TOTAIS_LARGURA + ROTULO_RECUO,
+          y + 4.5 + (i + 1) * 3.6,
+        )
+      })
       doc.text(valor, largura - MARGEM - ROTULO_RECUO, y + 4.5, { align: 'right' })
+      y += (linhasRotulo.length - 1) * 3.6
     }
     y += destaque ? alturaBloco + 2 : 6.5
   }

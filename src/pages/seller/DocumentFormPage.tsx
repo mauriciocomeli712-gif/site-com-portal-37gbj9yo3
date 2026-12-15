@@ -184,10 +184,8 @@ export default function DocumentFormPage({
   const subtotal = itens.reduce((soma, item) => soma + item.total, 0)
   // acréscimo financeiro da condição escolhida: % sobre o total APÓS descontos
   // (fixo = uma vez; mensal = meses = teto(prazoDias/30), boleto 90d = 3 meses).
-  // O custo financeiro entra POR CIMA do preço já descontado e fica EMBUTIDO no
-  // unitário de cada item (precoUnitarioFinal) — não existe mais linha
-  // "Acréscimo financeiro" no resumo/PDF. Condição sem acréscimo (0/ausente):
-  // percentual 0, precoUnitarioFinal = precoNegociado e total igual ao anterior.
+  // Fica como LINHA PRÓPRIA no resumo ("Acréscimo financeiro (X%)") — NÃO entra
+  // no preço unitário dos itens.
   const condicaoSelecionada = banco.condicoes.find((item) => item.id === condicaoId)
   const baseAposDescontos = Math.max(0, subtotal - (bonificacao ? 0 : descontoGeral))
   const acrescimoFinanceiro = bonificacao
@@ -195,15 +193,7 @@ export default function DocumentFormPage({
     : calcularAcrescimo(condicaoSelecionada, baseAposDescontos)
   const valorAcrescimoFinanceiro =
     acrescimoFinanceiro && acrescimoFinanceiro.percentual > 0 ? acrescimoFinanceiro.valor : 0
-  const fatorAcrescimo =
-    baseAposDescontos > 0 ? 1 + valorAcrescimoFinanceiro / baseAposDescontos : 1
   const total = Math.max(0, subtotal - descontoGeral + acrescimoGeral + valorAcrescimoFinanceiro)
-  // unitário carregado por item: negociação → × fator (mesma regra do total).
-  // Em linhas bonificadas/descontadas a 100% o item não paga financeiro.
-  const unitarioCarregado = (item: ItemDocumento): number =>
-    item.precoNegociado <= 0 ? 0 : Math.round(item.precoNegociado * fatorAcrescimo * 100) / 100
-  const totalCarregado = (item: ItemDocumento): number =>
-    Math.round(unitarioCarregado(item) * item.quantidade * 100) / 100
   const abaixoPiso = itens.filter(
     (item) =>
       item.precoNegociado <
@@ -273,15 +263,7 @@ export default function DocumentFormPage({
         vendedorId: emEdicao?.vendedorId ?? dados.vendedor!.id,
         tabelaPreco: tabelaPadraoId,
         condicaoPagamentoId: condicaoId,
-        // snapshot POR ITEM: unitário já carregado com o financeiro
-        // (precoUnitarioFinal) + o líquido (precoNegociado) — a nota do PDF e a
-        // reabertura do pedido usam o valor da emissão, não o de hoje
-        itens: bonificacao
-          ? itens
-          : itens.map((item) => ({
-              ...item,
-              precoUnitarioFinal: unitarioCarregado(item),
-            })),
+        itens,
         subtotal,
         descontoGeral: bonificacao ? 0 : descontoGeral,
         acrescimoGeral: bonificacao ? 0 : acrescimoGeral,
@@ -665,13 +647,7 @@ export default function DocumentFormPage({
                           )}
                         </td>
                         <td className="px-3 py-3 text-right font-bold tabular">
-                          {/* unitário carregado: negociação + financeiro da condição */}
-                          {moeda(totalCarregado(item))}
-                          {unitarioCarregado(item) !== item.precoNegociado && (
-                            <span className="mt-1 block text-[10px] font-normal text-slate-400">
-                              un. {moeda(unitarioCarregado(item))}
-                            </span>
-                          )}
+                          {moeda(item.total)}
                         </td>
                         {admin && (
                           <>
@@ -786,12 +762,13 @@ export default function DocumentFormPage({
                     <strong>+ {moeda(acrescimoGeral)}</strong>
                   </div>
                   {valorAcrescimoFinanceiro > 0 && condicaoSelecionada && (
-                    <div className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">
-                      Os preços já incluem acréscimo financeiro de{' '}
-                      <strong>
-                        {percentualAcrescimo(condicaoSelecionada).toFixed(2).replace('.', ',')}%
-                      </strong>{' '}
-                      referente à condição: {condicaoSelecionada.nome}
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">
+                        Acréscimo financeiro (
+                        {percentualAcrescimo(condicaoSelecionada).toFixed(2).replace('.', ',')}
+                        %)
+                      </span>
+                      <strong>+ {moeda(valorAcrescimoFinanceiro)}</strong>
                     </div>
                   )}
                 </>
