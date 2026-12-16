@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T17:39:33.802Z",
+  "generatedAt": "2026-12-16T16:52:17.359Z",
   "collections": [
     {
       "name": "users",
@@ -226,6 +226,18 @@
         {
           "name": "imagemArquivo",
           "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "quantidadePorCaixa",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "quantidadePorPallet",
+          "type": "number",
           "required": false,
           "system": false
         }

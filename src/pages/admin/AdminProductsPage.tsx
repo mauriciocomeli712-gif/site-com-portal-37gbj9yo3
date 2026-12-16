@@ -268,6 +268,9 @@ export default function AdminProductsPage() {
         unidade: produto.unidade,
         multiploVenda: produto.multiploVenda,
         pesoUnitario: produto.pesoUnitario,
+        // embalagem opcional (migration 0015): vazio grava null = não informado
+        quantidadePorCaixa: produto.quantidadePorCaixa ?? null,
+        quantidadePorPallet: produto.quantidadePorPallet ?? null,
         refFornecedor: produto.refFornecedor ?? '',
         precoOferta: produto.precoOferta ?? null,
         grupoPai: produto.grupoPai,
@@ -946,6 +949,8 @@ export default function AdminProductsPage() {
                 ['Custo', 'custo'],
                 ['Múltiplo de venda', 'multiploVenda'],
                 ['Peso unitário', 'pesoUnitario'],
+                ['Qtd. por caixa (opcional)', 'quantidadePorCaixa'],
+                ['Qtd. por palete (opcional)', 'quantidadePorPallet'],
                 ['Preço oferta (opcional)', 'precoOferta'],
               ].map(([rotulo, campo]) => (
                 <label key={campo} className="text-sm font-semibold">

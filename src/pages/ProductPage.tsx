@@ -115,6 +115,31 @@ export default function ProductPage() {
               <p className="truncate font-bold text-brand">{produto.refFornecedor}</p>
             </div>
           </div>
+          {(produto.quantidadePorCaixa !== undefined ||
+            produto.quantidadePorPallet !== undefined) && (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {produto.quantidadePorCaixa !== undefined && (
+                <div className="rounded-lg border bg-slate-50 p-3">
+                  <PackageCheck className="h-5 w-5 text-accent" />
+                  <p className="mt-2 text-[11px] uppercase text-slate-400">Caixa</p>
+                  <p className="font-bold text-brand">
+                    {produto.quantidadePorCaixa.toLocaleString('pt-BR')}{' '}
+                    {produto.unidade.toLowerCase()}
+                  </p>
+                </div>
+              )}
+              {produto.quantidadePorPallet !== undefined && (
+                <div className="rounded-lg border bg-slate-50 p-3">
+                  <PackageCheck className="h-5 w-5 text-accent" />
+                  <p className="mt-2 text-[11px] uppercase text-slate-400">Pallet</p>
+                  <p className="font-bold text-brand">
+                    {produto.quantidadePorPallet.toLocaleString('pt-BR')}{' '}
+                    {produto.unidade.toLowerCase()}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
           <div className="mt-8 grid gap-3 sm:grid-cols-2">
             <a
               href={linkWhatsapp(banco.configuracoes.whatsapp, mensagem)}

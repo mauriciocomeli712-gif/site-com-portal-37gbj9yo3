@@ -152,6 +152,11 @@ export const mapearProduto = (r: RecordModel): Produto => ({
   unidade: (texto(r.unidade, 'UN') || 'UN') as Unidade,
   multiploVenda: numero(r.multiploVenda, 1),
   pesoUnitario: numero(r.pesoUnitario),
+  // embalagem: campos novos (migration 0015) — registro antigo sem o campo, ou
+  // vazio/zero, vira undefined e a tela não mostra nada
+  quantidadePorCaixa: numero(r.quantidadePorCaixa) > 0 ? numero(r.quantidadePorCaixa) : undefined,
+  quantidadePorPallet:
+    numero(r.quantidadePorPallet) > 0 ? numero(r.quantidadePorPallet) : undefined,
   refFornecedor: texto(r.refFornecedor),
   precoOferta: r.precoOferta == null ? undefined : numero(r.precoOferta),
   grupoPai: texto(r.grupoPai),

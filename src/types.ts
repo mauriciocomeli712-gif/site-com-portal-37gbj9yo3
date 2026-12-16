@@ -28,6 +28,10 @@ export interface Produto {
   unidade: Unidade
   multiploVenda: number
   pesoUnitario: number
+  /** Quantidade de unidades que vem em uma caixa (vazio = não informado). */
+  quantidadePorCaixa?: number
+  /** Quantidade de unidades que vem em um palete (vazio = não informado). */
+  quantidadePorPallet?: number
   refFornecedor: string
   precoOferta?: number
   grupoPai: string
