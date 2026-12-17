@@ -34,6 +34,7 @@ import {
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 import { urlImagemProduto } from '@/lib/imagens-produto'
 import { ImagemProdutoFila } from '@/components/ImagemProdutoFila'
+import { EmbalagemBadges } from '@/components/EmbalagemBadges'
 import { useSolar } from '@/store/SolarStore'
 import FiltrosAvancadosProdutos, {
   aplicarFiltrosAvancados,
@@ -47,7 +48,9 @@ import ModalImportarCustos from './ModalImportarCustos'
 import type { Produto, Unidade } from '@/types'
 
 const CABECALHO =
-  'codigo;descricao;observacao;marca;custo;unidade;multiploVenda;pesoUnitario;refFornecedor;precoOferta;grupoPai;grupoFilho'
+  'codigo;descricao;observacao;marca;custo;unidade;multiploVenda;pesoUnitario;refFornecedor;precoOferta;grupoPai;grupoFilho;qtdPorCaixa;qtdPorPallet'
+/** Cabeçalho anterior às colunas de embalagem (v0.0.118): ainda aceito na importação. */
+const CABECALHO_LEGADO = CABECALHO.replace(';qtdPorCaixa;qtdPorPallet', '')
 const vazio: Produto = {
   id: '',
   codigo: '',
@@ -367,6 +370,8 @@ export default function AdminProductsPage() {
           p.precoOferta?.toFixed(2).replace('.', ',') ?? '',
           p.grupoPai,
           p.grupoFilho,
+          p.quantidadePorCaixa ?? '',
+          p.quantidadePorPallet ?? '',
         ]
           .map(escapaCsv)
           .join(';'),
@@ -410,7 +415,10 @@ export default function AdminProductsPage() {
     const texto = (await arquivo.text()).replace(/^\uFEFF/, '')
     const linhas = texto.split(/\r?\n/).filter((linha) => linha.trim())
     const cabecalho = linhas.shift()?.trim() ?? ''
-    if (cabecalho !== CABECALHO) {
+    // aceita o cabeçalho atual (com embalagem) e o antigo (sem as colunas) —
+    // no legado os campos de caixa/palete simplesmente não vêm na linha
+    const aceitos = [CABECALHO, CABECALHO_LEGADO]
+    if (!aceitos.includes(cabecalho)) {
       setRelatorio({
         lidas: 0,
         criados: 0,
@@ -421,7 +429,7 @@ export default function AdminProductsPage() {
       })
       return
     }
-    const campos = CABECALHO.split(';')
+    const campos = (aceitos.includes(cabecalho) ? cabecalho : CABECALHO).split(';')
     const validos: Produto[] = []
     const erros: Relatorio['erros'] = []
     const preview: Relatorio['preview'] = []
@@ -442,6 +450,9 @@ export default function AdminProductsPage() {
       const multiplo = paraNumeroCsv(obj.multiploVenda)
       const peso = paraNumeroCsv(obj.pesoUnitario)
       const oferta = obj.precoOferta ? paraNumeroCsv(obj.precoOferta) : undefined
+      // embalagem (opcional): inteiro >= 0; vazio = não informado
+      const porCaixa = obj.qtdPorCaixa ? Math.trunc(paraNumeroCsv(obj.qtdPorCaixa)) : undefined
+      const porPallet = obj.qtdPorPallet ? Math.trunc(paraNumeroCsv(obj.qtdPorPallet)) : undefined
       if (
         faltantes.length ||
         !Number.isFinite(custo) ||
@@ -449,13 +460,15 @@ export default function AdminProductsPage() {
         !Number.isFinite(multiplo) ||
         multiplo <= 0 ||
         !Number.isFinite(peso) ||
-        (oferta !== undefined && !Number.isFinite(oferta))
+        (oferta !== undefined && !Number.isFinite(oferta)) ||
+        (porCaixa !== undefined && !Number.isFinite(porCaixa)) ||
+        (porPallet !== undefined && !Number.isFinite(porPallet))
       ) {
         erros.push({
           linha: indice + 2,
           motivo: faltantes.length
             ? `Campos obrigatórios ausentes: ${faltantes.join(', ')}`
-            : 'Valor numérico inválido em custo, múltiplo, peso ou oferta.',
+            : 'Valor numérico inválido em custo, múltiplo, peso, oferta ou embalagem.',
         })
         return
       }
@@ -471,6 +484,8 @@ export default function AdminProductsPage() {
         pesoUnitario: peso,
         refFornecedor: obj.refFornecedor,
         precoOferta: oferta,
+        quantidadePorCaixa: porCaixa || undefined,
+        quantidadePorPallet: porPallet || undefined,
         grupoPai: obj.grupoPai,
         grupoFilho: obj.grupoFilho,
         imagem: `https://img.usecurling.com/p/640/640?q=construction%20material&color=gray`,
@@ -493,6 +508,9 @@ export default function AdminProductsPage() {
       pesoUnitario: item.pesoUnitario,
       refFornecedor: item.refFornecedor,
       precoOferta: item.precoOferta ?? null,
+      // embalagem opcional: vazio/0 grava null = não informado (mesma regra do salvar)
+      quantidadePorCaixa: item.quantidadePorCaixa ?? null,
+      quantidadePorPallet: item.quantidadePorPallet ?? null,
       grupoPai: item.grupoPai,
       grupoFilho: item.grupoFilho,
       imagem: item.imagem,
@@ -829,6 +847,11 @@ export default function AdminProductsPage() {
                   </td>
                   <td className="px-4 py-3">
                     {item.unidade} · múlt. {item.multiploVenda}
+                    <EmbalagemBadges
+                      className="mt-1"
+                      quantidadePorCaixa={item.quantidadePorCaixa}
+                      quantidadePorPallet={item.quantidadePorPallet}
+                    />
                   </td>
                   <td className="px-4 py-3">
                     <span

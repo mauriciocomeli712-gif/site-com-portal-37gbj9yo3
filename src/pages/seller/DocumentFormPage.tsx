@@ -18,6 +18,7 @@ import { mensagemErro, produtosComPrecos, useDadosVendedor, useSolar } from '@/s
 import { useColecoes } from '@/store/use-colecoes'
 import { urlImagemProduto } from '@/lib/imagens-produto'
 import { ImagemProdutoFila } from '@/components/ImagemProdutoFila'
+import { EmbalagemBadges } from '@/components/EmbalagemBadges'
 import type { ItemDocumento, TipoDocumento } from '@/types'
 
 export default function DocumentFormPage({
@@ -508,6 +509,11 @@ export default function DocumentFormPage({
                       <span className="min-w-0 flex-1">
                         <strong className="block text-xs text-brand">{produto.codigo}</strong>
                         <span className="block truncate text-sm">{produto.descricao}</span>
+                        <EmbalagemBadges
+                          className="mt-1"
+                          quantidadePorCaixa={produto.quantidadePorCaixa}
+                          quantidadePorPallet={produto.quantidadePorPallet}
+                        />
                       </span>
                       <span className="font-bold tabular text-brand">
                         {moeda(produto.precos[tabelaPadraoId] ?? 0)}
@@ -574,6 +580,13 @@ export default function DocumentFormPage({
                             <span className="text-[10px] text-slate-400">
                               Múltiplo {produto.multiploVenda}
                             </span>
+                          )}
+                          {produto && (
+                            <EmbalagemBadges
+                              className="mt-1"
+                              quantidadePorCaixa={produto.quantidadePorCaixa}
+                              quantidadePorPallet={produto.quantidadePorPallet}
+                            />
                           )}
                         </td>
                         <td className="px-3 py-3">

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Download, PackageSearch, Search } from 'lucide-react'
 import { downloadTexto, escapaCsv, moeda, normaliza } from '@/lib/format'
+import { EmbalagemBadges } from '@/components/EmbalagemBadges'
 import { urlImagemProduto } from '@/lib/imagens-produto'
 import { ImagemProdutoFila } from '@/components/ImagemProdutoFila'
 import { useDadosVendedor } from '@/store/SolarStore'
@@ -19,7 +20,8 @@ export default function PriceLookupPage() {
       .slice(0, 100)
   }, [produtos, busca])
   const exportar = () => {
-    const cabecalho = 'codigo;descricao;marca;unidade;multiploVenda;tabela1;tabela2;tabela3'
+    const cabecalho =
+      'codigo;descricao;marca;unidade;multiploVenda;qtdPorCaixa;qtdPorPallet;tabela1;tabela2;tabela3'
     const linhas = filtrados.map((produto) =>
       [
         produto.codigo,
@@ -27,6 +29,8 @@ export default function PriceLookupPage() {
         produto.marca,
         produto.unidade,
         produto.multiploVenda,
+        produto.quantidadePorCaixa ?? '',
+        produto.quantidadePorPallet ?? '',
         ...([1, 2, 3] as const).map((tabela) =>
           produto.precos[tabela].toFixed(2).replace('.', ','),
         ),
@@ -78,12 +82,13 @@ export default function PriceLookupPage() {
         </div>
         <div className="surface mt-5 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[830px] text-left text-sm">
+            <table className="w-full min-w-[930px] text-left text-sm">
               <thead className="bg-[#0F2A47] text-white">
                 <tr>
                   <th className="px-5 py-4">Produto</th>
                   <th className="px-5 py-4">Marca</th>
                   <th className="px-5 py-4">Unidade / múltiplo</th>
+                  <th className="px-5 py-4">Embalagem</th>
                   <th className="px-5 py-4 text-right">Tabela 1</th>
                   <th className="px-5 py-4 text-right">Tabela 2</th>
                   <th className="px-5 py-4 text-right">Tabela 3</th>
@@ -115,6 +120,13 @@ export default function PriceLookupPage() {
                     <td className="px-5 py-4 text-slate-600">
                       {produto.unidade} · {produto.multiploVenda}
                     </td>
+                    <td className="px-5 py-4">
+                      <EmbalagemBadges
+                        className=""
+                        quantidadePorCaixa={produto.quantidadePorCaixa}
+                        quantidadePorPallet={produto.quantidadePorPallet}
+                      />
+                    </td>
                     {([1, 2, 3] as const).map((tabela) => (
                       <td key={tabela} className="px-5 py-4 text-right">
                         <span className="inline-flex rounded-lg bg-blue-50 px-3 py-2 font-bold tabular text-brand">
@@ -138,8 +150,8 @@ export default function PriceLookupPage() {
       </section>
       <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-800">
         <strong>Dados comerciais protegidos:</strong> esta consulta e sua exportação contêm apenas
-        identificação do produto e os três preços de venda. Informações administrativas não fazem
-        parte do objeto carregado nesta área.
+        identificação do produto, embalagem (caixa/palete) e os três preços de venda. Informações
+        administrativas não fazem parte do objeto carregado nesta área.
       </div>
     </div>
   )

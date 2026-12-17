@@ -3,6 +3,7 @@ import { ArrowRight, MessageCircle } from 'lucide-react'
 import { linkWhatsapp, useSolar } from '@/store/SolarStore'
 import { urlImagemProduto } from '@/lib/imagens-produto'
 import { ImagemProdutoFila } from '@/components/ImagemProdutoFila'
+import { EmbalagemBadges } from '@/components/EmbalagemBadges'
 import type { Produto } from '@/types'
 
 export function ProductCard({
@@ -52,6 +53,10 @@ export function ProductCard({
         <p className="mt-2 text-xs text-slate-500">
           Venda por {produto.unidade} · múltiplo {produto.multiploVenda}
         </p>
+        <EmbalagemBadges
+          quantidadePorCaixa={produto.quantidadePorCaixa}
+          quantidadePorPallet={produto.quantidadePorPallet}
+        />
         <div className="mt-auto grid gap-2 pt-4">
           <a
             href={linkWhatsapp(banco.configuracoes.whatsapp, mensagem)}

@@ -21,6 +21,9 @@ interface LinhaEncontrada {
   linha: number
   codigo: string
   custo: number
+  /** Quantidades de embalagem opcionais: undefined = não informado na linha. */
+  porCaixa?: number
+  porPallet?: number
   idBanco: string
 }
 interface LinhaProblema {
@@ -65,7 +68,12 @@ const escaparFiltro = (valor: string) => valor.replace(/\\/g, '\\\\').replace(/"
  * + 3 linhas de exemplo com custo no formato brasileiro. BOM UTF-8 para o
  * Excel abrir acentos corretamente; ponto-e-vírgula, que o Excel BR entende.
  */
-const MODELO_CSV = ['codigo;custo', '12345;45,90', '67890;1234,50', '24680;89,99'].join('\n')
+const MODELO_CSV = [
+  'codigo;custo;qtdPorCaixa;qtdPorPallet',
+  '12345;45,90;24;;',
+  '67890;1234,50;;48',
+  '24680;89,99;10;2',
+].join('\n')
 
 /** Gera o CSV modelo no navegador (Blob + link de download), sem backend. */
 const baixarModelo = () => {
@@ -142,6 +150,15 @@ const ehColunaCusto = (cabecalho: string): boolean => {
   const n = normaliza(cabecalho)
   return n === 'cost' || n.includes('custo')
 }
+const ehColunaPorCaixa = (cabecalho: string): boolean => normaliza(cabecalho) === 'qtdporcaixa'
+const ehColunaPorPallet = (cabecalho: string): boolean => normaliza(cabecalho) === 'qtdporpallet'
+
+/** Inteiro >= 0 a partir do texto do CSV; vazio/inválido = undefined. */
+const quantidadeDaTexto = (valor: string): number | undefined => {
+  if (!valor.trim()) return undefined
+  const n = Math.trunc(Number(valor.replace(/\./g, '').replace(',', '.')))
+  return Number.isFinite(n) && n >= 0 ? n : undefined
+}
 
 const detectarSeparador = (texto: string): string => {
   const primeira = texto.split(/\r?\n/).find((l) => l.trim()) ?? ''
@@ -208,6 +225,8 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
     const temCabecalho = idxCodigo >= 0 && idxCusto >= 0
     const colCodigo = temCabecalho ? idxCodigo : 0
     const colCusto = temCabecalho ? idxCusto : 1
+    const colCaixa = temCabecalho ? primeira.findIndex(ehColunaPorCaixa) : -1
+    const colPallet = temCabecalho ? primeira.findIndex(ehColunaPorPallet) : -1
 
     let produtos
     try {
@@ -247,7 +266,14 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
         naoEncontrados.push(codigo)
         return
       }
-      encontradas.push({ linha: numeroLinha, codigo, custo, idBanco })
+      encontradas.push({
+        linha: numeroLinha,
+        codigo,
+        custo,
+        porCaixa: colCaixa >= 0 ? quantidadeDaTexto(valores[colCaixa] ?? '') : undefined,
+        porPallet: colPallet >= 0 ? quantidadeDaTexto(valores[colPallet] ?? '') : undefined,
+        idBanco,
+      })
     })
     setAnalise({
       lidas: linhasBrutas.length - (temCabecalho ? 1 : 0),
@@ -363,9 +389,10 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
           <div className="mt-3">
             <p className="text-sm text-slate-500">
               CSV com colunas de <strong>código</strong> e <strong>custo</strong>. O casamento é
-              pelo código do produto e <strong>somente o custo</strong> é alterado — nada é criado.
-              Cabeçalhos aceitos: codigo/código/code e custo/preço de custo/cost; sem cabeçalho, 1ª
-              coluna = código, 2ª = custo.
+              pelo código do produto e <strong>somente custo e embalagem</strong> são alterados —
+              nada é criado. Cabeçalhos aceitos: codigo/código/code e custo/preço de custo/cost;
+              opcionalmente qtdPorCaixa e qtdPorPallet (inteiro; vazio = não altera). Sem cabeçalho,
+              1ª coluna = código, 2ª = custo.
             </p>
             <p className="mt-2 text-sm">
               <button
@@ -436,6 +463,8 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
                         <th className="px-3 py-2">Linha</th>
                         <th className="px-3 py-2">Código</th>
                         <th className="px-3 py-2 text-right">Novo custo</th>
+                        <th className="px-3 py-2 text-right">Qtd. caixa</th>
+                        <th className="px-3 py-2 text-right">Qtd. palete</th>
                         <th className="px-3 py-2">Situação</th>
                       </tr>
                     </thead>
@@ -447,6 +476,8 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
                           <td className="px-3 py-2 text-right tabular">
                             {item.custo.toFixed(2).replace('.', ',')}
                           </td>
+                          <td className="px-3 py-2 text-right tabular">{item.porCaixa ?? '—'}</td>
+                          <td className="px-3 py-2 text-right tabular">{item.porPallet ?? '—'}</td>
                           <td className="px-3 py-2 text-green-700">atualizar</td>
                         </tr>
                       ))}
@@ -455,6 +486,8 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
                           <td className="px-3 py-2">—</td>
                           <td className="px-3 py-2 text-slate-500">{codigo}</td>
                           <td className="px-3 py-2" />
+                          <td className="px-3 py-2" />
+                          <td className="px-3 py-2" />
                           <td className="px-3 py-2 text-amber-700">não encontrado</td>
                         </tr>
                       ))}
@@ -462,6 +495,8 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
                         <tr key={`inv-${item.linha}`} className="border-t">
                           <td className="px-3 py-2">{item.linha}</td>
                           <td className="px-3 py-2 text-slate-500">—</td>
+                          <td className="px-3 py-2" />
+                          <td className="px-3 py-2" />
                           <td className="px-3 py-2" />
                           <td className="px-3 py-2 text-red-700">inválida: {item.motivo}</td>
                         </tr>
@@ -488,7 +523,7 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
                   >
                     {analise.encontradas.length === 0
                       ? 'Nada para atualizar'
-                      : `Atualizar ${analise.encontradas.length} custo(s)`}
+                      : `Atualizar ${analise.encontradas.length} linha(s)`}
                   </Button>
                 </div>
               </div>

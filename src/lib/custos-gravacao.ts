@@ -17,6 +17,9 @@ export interface CustoGravavel {
   linha: number
   codigo: string
   custo: number
+  /** Embalagem opcional vinda do CSV (v0.0.118): undefined = não tocar no campo. */
+  porCaixa?: number
+  porPallet?: number
   idBanco: string
 }
 
@@ -83,8 +86,13 @@ const gravarUm = async <T extends CustoGravavel>(
       // esgotar as tentativas com 429, NENHUM histórico dela é gravado
       // (o banco continua com o custo antigo) — sem linhas "fantasma"
       const anterior = await custoAtualDoProduto(item.idBanco)
+      // embalagem opcional na linha do CSV: gravada junto (undefined = campo
+      // intocado, então o modelo antigo de 2 colunas continua funcionando)
+      const carga: Record<string, unknown> = { custo: item.custo }
+      if (item.porCaixa !== undefined) carga.quantidadePorCaixa = item.porCaixa
+      if (item.porPallet !== undefined) carga.quantidadePorPallet = item.porPallet
       if (anterior !== null && Math.abs(anterior - item.custo) < 0.005) return { ok: true }
-      await pb.collection('produtos').update(item.idBanco, { custo: item.custo })
+      await pb.collection('produtos').update(item.idBanco, carga)
       await registrarHistoricoCusto(item.idBanco, item.codigo, anterior, item.custo)
       return { ok: true }
     } catch (erro) {
