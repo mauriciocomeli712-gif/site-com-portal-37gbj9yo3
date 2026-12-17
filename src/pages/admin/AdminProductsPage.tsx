@@ -394,7 +394,6 @@ export default function AdminProductsPage() {
     }
   }
   const importar = async (arquivo: File) => {
-    if (importandoRef.current) return
     if (!arquivo.name.toLowerCase().endsWith('.csv')) {
       setRelatorio({
         lidas: 0,
@@ -413,12 +412,33 @@ export default function AdminProductsPage() {
       return
     }
     const texto = (await arquivo.text()).replace(/^\uFEFF/, '')
-    const linhas = texto.split(/\r?\n/).filter((linha) => linha.trim())
-    const cabecalho = linhas.shift()?.trim() ?? ''
+    const brutas = texto.split(/\r?\n/)
+    // descarta linhas realmente vazias e um eventual marcador de cabeçalho
+    // (ex.: linha "CABECALHO") ANTES das colunas — o arquivo pode vir sem ele
+    const ehVaziaOuMarcador = (linha: string) => {
+      const limpa = linha
+        .trim()
+        .replace(/^"+|"+$/g, '')
+        .toUpperCase()
+      return !limpa || limpa === 'CABECALHO'
+    }
+    let inicio = 0
+    while (inicio < brutas.length && ehVaziaOuMarcador(brutas[inicio])) inicio += 1
+    const linhas = brutas.slice(inicio)
+    const cabecalho = (linhas.shift() ?? '').trim()
     // aceita o cabeçalho atual (com embalagem) e o antigo (sem as colunas) —
-    // no legado os campos de caixa/palete simplesmente não vêm na linha
-    const aceitos = [CABECALHO, CABECALHO_LEGADO]
-    if (!aceitos.includes(cabecalho)) {
+    // no legado os campos de caixa/palete simplesmente não vêm na linha.
+    // Comparação célula a célula (trim + caixa): espaços sobrando, quebra \r ou
+    // variação de caixa no cabeçalho não rejeitam mais o arquivo inteiro
+    const normalizaCabecalho = (h: string) =>
+      h
+        .split(';')
+        .map((c) => c.trim())
+        .join(';')
+        .toLowerCase()
+    const cabecalhoNormalizado = normalizaCabecalho(cabecalho)
+    const aceitos = [CABECALHO, CABECALHO_LEGADO].map(normalizaCabecalho)
+    if (!aceitos.includes(cabecalhoNormalizado)) {
       setRelatorio({
         lidas: 0,
         criados: 0,
@@ -429,12 +449,21 @@ export default function AdminProductsPage() {
       })
       return
     }
-    const campos = (aceitos.includes(cabecalho) ? cabecalho : CABECALHO).split(';')
+    const campos = (
+      cabecalhoNormalizado === normalizaCabecalho(CABECALHO) ? CABECALHO : CABECALHO_LEGADO
+    ).split(';')
     const validos: Produto[] = []
     const erros: Relatorio['erros'] = []
     const preview: Relatorio['preview'] = []
+    let ignoradas = 0
     linhas.forEach((linha, indice) => {
       const valores = parsearLinhaCsv(linha)
+      // linha totalmente vazia (só separadores/espaços — lixo comum no fim de
+      // planilhas exportadas): ignora em silêncio; não é erro e não conta como lida
+      if (valores.every((campo) => !campo)) {
+        ignoradas += 1
+        return
+      }
       const obj = Object.fromEntries(campos.map((campo, i) => [campo, (valores[i] ?? '').trim()]))
       if (preview.length < 5) preview.push(obj)
       const faltantes = [
@@ -465,7 +494,7 @@ export default function AdminProductsPage() {
         (porPallet !== undefined && !Number.isFinite(porPallet))
       ) {
         erros.push({
-          linha: indice + 2,
+          linha: inicio + indice + 2,
           motivo: faltantes.length
             ? `Campos obrigatórios ausentes: ${faltantes.join(', ')}`
             : 'Valor numérico inválido em custo, múltiplo, peso, oferta ou embalagem.',
@@ -584,7 +613,7 @@ export default function AdminProductsPage() {
     }
     if (criados + atualizados > 0) recarregar()
     setRelatorio({
-      lidas: linhas.length,
+      lidas: linhas.length - ignoradas,
       criados,
       atualizados,
       erros: [...erros, ...falhasEscrita],
@@ -594,9 +623,32 @@ export default function AdminProductsPage() {
     if (arquivoRef.current) arquivoRef.current.value = ''
   }
   const importarCsv = async (arquivo: File) => {
+    if (importandoRef.current) return
     importandoRef.current = true
+    // limpa o input JÁ: se a leitura/escrita falhar, reselecionar o MESMO
+    // arquivo precisa disparar onChange de novo (antes o valor ficava preso
+    // e a segunda tentativa era um no-op silencioso — "não faz nada")
+    if (arquivoRef.current) arquivoRef.current.value = ''
     try {
       await importar(arquivo)
+    } catch (erro) {
+      // qualquer falha real (leitura, sessão, rede) aparece no relatório —
+      // nunca uma rejeição silenciosa sem feedback na tela
+      setRelatorio({
+        lidas: 0,
+        criados: 0,
+        atualizados: 0,
+        erros: [
+          {
+            linha: 0,
+            motivo: `Falha ao importar: ${
+              erro instanceof Error ? erro.message : 'erro desconhecido'
+            }. Verifique se o arquivo é um CSV UTF-8 separado por ponto e vírgula e tente novamente.`,
+          },
+        ],
+        preview: [],
+        arquivo: arquivo.name,
+      })
     } finally {
       importandoRef.current = false
     }
