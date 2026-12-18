@@ -70,7 +70,12 @@ export default function ProductPage() {
             </button>
           </div>
           <div className="order-1 aspect-square overflow-hidden rounded-lg bg-slate-50 sm:order-2">
-            <ImagemProdutoFila src={imagem} alt={produto.descricao} className="h-full w-full" />
+            <ImagemProdutoFila
+              src={imagem}
+              fallbackSrc={produto.imagem || undefined}
+              alt={produto.descricao}
+              className="h-full w-full"
+            />
           </div>
         </div>
         <div className="flex flex-col justify-center">

@@ -28,6 +28,7 @@ export function ProductCard({
       >
         <ImagemProdutoFila
           src={urlImagemProduto(produto, true)}
+          fallbackSrc={produto.imagem || undefined}
           alt={produto.descricao}
           className="h-full w-full transition duration-300 group-hover:scale-[1.03]"
         />

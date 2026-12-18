@@ -503,6 +503,7 @@ export default function DocumentFormPage({
                     >
                       <ImagemProdutoFila
                         src={urlImagemProduto(produto, true)}
+                        fallbackSrc={produto.imagem || undefined}
                         alt=""
                         className="h-10 w-10 flex-none rounded border"
                       />

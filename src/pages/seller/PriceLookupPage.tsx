@@ -101,6 +101,7 @@ export default function PriceLookupPage() {
                       <div className="flex items-center gap-3">
                         <ImagemProdutoFila
                           src={urlImagemProduto(produto, true)}
+                          fallbackSrc={produto.imagem || undefined}
                           alt=""
                           className="h-12 w-12 flex-none rounded-lg border"
                         />

@@ -16,6 +16,9 @@
  *    com recuo em 429/rede;
  *  - URL externa (fallback sem arquivo no banco): `<img>` direto com lazy —
  *    não compete pela fila (o rate limit é do NOSSO backend);
+ *  - arquivo do backend que FALHA (404, thumb quebrada): cai no FALLBACK
+ *    EXTERNO (`imagem` do produto) em vez de ficar no placeholder cinza para
+ *    sempre — o prop `fallbackSrc` carrega a URL externa;
  *  - enquanto não chega, mostra placeholder pulsante (motion-reduce: sem pulse).
  */
 import { useEffect, useRef, useState } from 'react'
@@ -26,6 +29,11 @@ export interface ImagemProdutoFilaProps {
   /** URL final a carregar (thumb do backend ou URL externa de fallback). */
   src: string
   alt: string
+  /**
+   * URL externa de fallback (campo `imagem` do produto) usada quando `src`
+   * é um arquivo do backend e falha ao carregar (404, arquivo corrompido).
+   */
+  fallbackSrc?: string
   /** Tamanho/posição do quadro; o preenchimento (object-cover) é interno. */
   className?: string
 }
@@ -35,14 +43,25 @@ const ehDoBackend = (src: string): boolean => src.includes('/api/files/')
 
 /**
  * <img> de produto que passa pela fila global. Uso:
- *   <ImagemProdutoFila src={urlImagemProduto(produto, true)} alt={...} className="h-12 w-12 ..." />
+ *   <ImagemProdutoFila src={urlImagemProduto(produto, true)} fallbackSrc={produto.imagem} alt={...} />
  */
-export function ImagemProdutoFila({ src, alt, className = '' }: ImagemProdutoFilaProps) {
+export function ImagemProdutoFila({
+  src,
+  alt,
+  fallbackSrc,
+  className = '',
+}: ImagemProdutoFilaProps) {
   const [pronta, setPronta] = useState(false)
+  const [usarFallback, setUsarFallback] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const usarFila = ehDoBackend(src)
+
+  // fallback só faz sentido quando o src principal é um arquivo do backend
+  const usarFila = ehDoBackend(src) && !usarFallback
+  const efetiva = usarFallback ? fallbackSrc || '' : src
 
   useEffect(() => {
+    // troca de produto/URL: sai do fallback e volta a tentar o src principal
+    setUsarFallback(false)
     if (!usarFila) return
     setPronta(false)
     const elemento = ref.current
@@ -59,7 +78,11 @@ export function ImagemProdutoFila({ src, alt, className = '' }: ImagemProdutoFil
             .then(() => {
               if (!cancelado) setPronta(true)
             })
-            .catch(() => undefined)
+            .catch(() => {
+              // arquivo do backend falhou (404, 429 esgotado, arquivo que não é
+              // foto): cai na URL externa em vez de ficar no placeholder
+              if (!cancelado && fallbackSrc) setUsarFallback(true)
+            })
         }
       },
       { rootMargin: '300px' },
@@ -71,7 +94,7 @@ export function ImagemProdutoFila({ src, alt, className = '' }: ImagemProdutoFil
       observer.disconnect()
       filaImagens.cancelar(src)
     }
-  }, [src, usarFila])
+  }, [src, fallbackSrc, usarFila])
 
   const quadro = `relative overflow-hidden bg-slate-100 ${className}`
   if (!usarFila) {
@@ -79,11 +102,14 @@ export function ImagemProdutoFila({ src, alt, className = '' }: ImagemProdutoFil
     return (
       <div className={quadro}>
         <img
-          src={src}
+          src={efetiva}
           alt={alt}
           loading="lazy"
           decoding="async"
-          className="h-full w-full object-cover"
+          onError={() => {
+            // src já é o fallback externo e também falhou: esconde (sem ícone quebrado)
+            if (!usarFallback && fallbackSrc) setUsarFallback(true)
+          }}
         />
       </div>
     )

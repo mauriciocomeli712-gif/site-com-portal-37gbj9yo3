@@ -883,6 +883,7 @@ export default function AdminProductsPage() {
                     <div className="flex items-center gap-3">
                       <ImagemProdutoFila
                         src={urlImagemProduto(item, true)}
+                        fallbackSrc={item.imagem || undefined}
                         alt=""
                         className="h-11 w-11 flex-none rounded border"
                       />
