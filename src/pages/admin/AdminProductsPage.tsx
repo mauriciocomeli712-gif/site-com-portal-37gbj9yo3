@@ -220,11 +220,11 @@ export default function AdminProductsPage() {
       setFiltroFilho('')
   }
   const abrirNovo = () => {
-    setProduto({
-      ...vazio,
-      criadoEm: new Date().toISOString(),
-      imagem: 'https://img.usecurling.com/p/640/640?q=construction%20material&color=gray',
-    })
+    // imagem começa VAZIA: o placeholder antigo (img.usecurling.com) era baixado
+    // pelo cron migraImagensProdutos e gravado em imagemArquivo — e aí a foto
+    // real informada depois nunca aparecia (o cron pula quem já tem arquivo e o
+    // front prefere o arquivo). Produto sem imagem mostra o placeholder limpo.
+    setProduto({ ...vazio, criadoEm: new Date().toISOString() })
     setModal(true)
   }
   const salvar = async () => {
@@ -517,7 +517,10 @@ export default function AdminProductsPage() {
         quantidadePorPallet: porPallet || undefined,
         grupoPai: obj.grupoPai,
         grupoFilho: obj.grupoFilho,
-        imagem: `https://img.usecurling.com/p/640/640?q=construction%20material&color=gray`,
+        // URL da foto: só aceita http(s) vinda da planilha (coluna opcional
+        // "imagem"); vazio/garbage fica sem imagem — nunca um placeholder fixo,
+        // que o cron gravava no banco e bloqueava a foto real depois
+        imagem: /^https?:\/\//i.test(obj.imagem ?? '') ? (obj.imagem ?? '').trim() : '',
         ativo: true,
         criadoEm: new Date().toISOString(),
       })
@@ -542,7 +545,7 @@ export default function AdminProductsPage() {
       quantidadePorPallet: item.quantidadePorPallet ?? null,
       grupoPai: item.grupoPai,
       grupoFilho: item.grupoFilho,
-      imagem: item.imagem,
+      imagem: item.imagem ?? '',
       ativo: item.ativo,
       criadoEm: item.criadoEm,
     })

@@ -58,7 +58,19 @@ cronAdd('migraImagensProdutos', '*/30 * * * *', () => {
   const migrar = (produto) => {
     const url = (produto.getString('imagem') || '').trim()
     if (!/^https?:\/\//i.test(url)) return null
-    if (produto.getString('imagemArquivo')) return null
+    // produto JÁ migrado: re-migra quando a URL externa TROCOU desde a migração
+    // (usuária corrige a foto depois de importar — hoje o produto ficava preso
+    // para sempre no placeholder/na imagem antiga, pois o cron pulava quem já
+    // tinha arquivo e o front prefere o arquivo à URL externa). Detecta a troca
+    // comparando a URL atual com a que originou o arquivo gravado (registrada
+    // no nome do arquivo: produto-<id> não muda; guardamos a URL de origem no
+    // registro na primeira migração — campo texto `imagemOrigem`, migration 0016).
+    if (produto.getString('imagemArquivo')) {
+      const origem = produto.getString('imagemOrigem') || ''
+      if (!origem || origem === url) return null // nada mudou: já migrado
+      // URL trocou: limpa o arquivo e RE-MIGRA da nova URL (abaixo)
+      produto.set('imagemArquivo', '')
+    }
 
     let resposta
     try {
@@ -102,6 +114,7 @@ cronAdd('migraImagensProdutos', '*/30 * * * *', () => {
         'imagemArquivo',
         $filesystem.fileFromBytes(resposta.body, `produto-${produto.id}.${extensao}`),
       )
+      produto.set('imagemOrigem', url)
       $app.save(produto)
       return 'migrado'
     } catch (erro) {
@@ -114,14 +127,15 @@ cronAdd('migraImagensProdutos', '*/30 * * * *', () => {
   let falhas = 0
   let lidos = 0
   try {
-    const registros = $app.findRecordsByFilter(
-      'produtos',
-      'imagemArquivo = "" && imagem != ""',
-      '-created',
-      500,
-      0,
-    )
+    // Pendentes: sem arquivo E com URL externa (primeira migração) — OU com
+    // arquivo cuja URL de origem registrada difere da URL atual (re-migração:
+    // usuária corrigiu a foto depois do import/da primeira migração).
+    const registros = $app.findRecordsByFilter('produtos', 'imagem != ""', '-created', 500, 0)
     for (const produto of registros) {
+      const url = (produto.getString('imagem') || '').trim()
+      if (!/^https?:\/\//i.test(url)) continue
+      const origem = (produto.getString('imagemOrigem') || '').trim()
+      if (produto.getString('imagemArquivo') && (!origem || origem === url)) continue
       lidos += 1
       const resultado = migrar(produto)
       if (resultado === 'migrado') migrados += 1

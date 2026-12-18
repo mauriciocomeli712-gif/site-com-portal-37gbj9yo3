@@ -40,16 +40,29 @@ class FilaImagens {
   private emEspera = new Map<string, Tarefa>()
   private ativos = new Set<string>()
   private falhados = new Set<string>()
+  private tentativaDe = new Map<string, number>()
 
   /** Baixa `url` respeitando a concorrência; resolve quando a thumb está em cache. */
   carregar(url: string): Promise<string> {
     if (!url) return Promise.reject(new Error('sem url de imagem'))
-    if (this.falhados.has(url)) return Promise.reject(new Error('imagem falhou'))
+    if (this.falhados.has(url)) {
+      // falha PRÓPRIA não é permanente: se a URL voltar a ser pedida num ciclo
+      // posterior (ex.: após o cron migrar/corrigir a foto no servidor), tenta
+      // de novo — uma tentativa a mais por rodada, nunca em cascata imediata.
+      const tentativas = this.tentativaDe.get(url) ?? 0
+      if (tentativas >= MAX_TENTATIVAS * 2) return Promise.reject(new Error('imagem falhou'))
+      this.falhados.delete(url)
+    }
     const existente = this.emEspera.get(url)
     if (existente)
       return new Promise((resolve, reject) => existente.esperando.add(esperar(resolve, reject)))
     if (this.ativos.has(url)) return Promise.resolve(url)
-    const tarefa: Tarefa = { url, tentativa: 0, timer: null, esperando: new Set() }
+    const tarefa: Tarefa = {
+      url,
+      tentativa: this.tentativaDe.get(url) ?? 0,
+      timer: null,
+      esperando: new Set(),
+    }
     this.emEspera.set(url, tarefa)
     this.agendar()
     return new Promise((resolve, reject) => tarefa.esperando.add(esperar(resolve, reject)))
@@ -86,6 +99,7 @@ class FilaImagens {
     const reenfileirar = () => {
       this.ativos.delete(tarefa.url)
       tarefa.tentativa += 1
+      this.tentativaDe.set(tarefa.url, tarefa.tentativa)
       if (tarefa.tentativa >= MAX_TENTATIVAS) {
         // desiste em silêncio: quem esperava fica com o placeholder
         this.falhados.add(tarefa.url)
