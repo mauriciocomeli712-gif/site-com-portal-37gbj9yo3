@@ -358,5 +358,4 @@ export interface Sessao {
   perfil: Perfil
   usuarioId: string
   nome: string
-  expiraEm: number
 }

@@ -22,7 +22,7 @@ import { agendarEscritaCache } from '@/store/cache-escrita'
 import { chaveCodigo, ehViolacaoCodigoUnico, produtosPorCodigo } from '@/lib/duplicidade'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { garantirAuthPb } from '@/lib/pocketbase/auth'
-import { hashSenha, moeda } from '@/lib/format'
+import { moeda } from '@/lib/format'
 import {
   montarMensagemAprovacao,
   type AlteracaoDocumento,
@@ -37,6 +37,7 @@ import type {
   ItemDocumento,
   Lead,
   Notificacao,
+  Perfil,
   PoliticaComissao,
   ProdutoVendedor,
   Sessao,
@@ -55,9 +56,27 @@ import type {
  * registros — o rascunho é a fonte da verdade entre carregamentos).
  */
 
-const CHAVE_SESSAO = 'solar-sessao'
-const DURACAO_SESSAO = 8 * 60 * 60 * 1000
-const CREDENCIAIS_ADMIN = { usuario: 'admin', senha: 'Solar@2025' }
+/**
+ * Sessão do portal derivada do authStore do PocketBase (login real em users
+ * com role/vendedorId — migration 0017/0020): nada de credenciais ou sessão
+ * em localStorage; o próprio authStore persiste o token (localStorage padrão)
+ * e o F5 mantém a sessão enquanto o token for válido.
+ */
+const chaveSessao = (): Sessao | null => {
+  const record = pb.authStore.record
+  if (!record) return null
+  const role = String((record as unknown as Record<string, unknown>).role ?? '')
+  if (role !== 'admin' && role !== 'vendedor') return null
+  const email = String((record as unknown as Record<string, unknown>).email ?? '')
+  return {
+    perfil: role as Perfil,
+    usuarioId:
+      role === 'admin'
+        ? 'admin'
+        : String((record as unknown as Record<string, unknown>).vendedorId ?? ''),
+    nome: String((record as unknown as Record<string, unknown>).name ?? email),
+  }
+}
 
 /**
  * Campos-lista do banco que o render consulta direto (.filter/.map/.length).
@@ -287,19 +306,10 @@ const promessasColecoes: Map<ColecaoSecundaria, Promise<void>> = new Map()
 // promessasColecoes é MODULE-LEVEL de propósito: dedupe entre MONTAGENS do
 // ErrorBoundary (remontagem não deve disparar segundo fetch)
 
-const lerSessao = (): Sessao | null => {
-  for (const storage of [localStorage, sessionStorage]) {
-    const bruto = storage.getItem(CHAVE_SESSAO)
-    if (!bruto) continue
-    try {
-      const sessao = JSON.parse(bruto) as Sessao
-      if (sessao.expiraEm > Date.now()) return sessao
-      storage.removeItem(CHAVE_SESSAO)
-    } catch {
-      storage.removeItem(CHAVE_SESSAO)
-    }
-  }
-  return null
+const lerSessao = chaveSessao
+// chaves antigas (sessão em localStorage/sessionStorage) — limpeza one-shot
+for (const storage of [localStorage, sessionStorage]) {
+  storage.removeItem('solar-sessao')
 }
 
 interface ContextoSolar {
@@ -310,9 +320,8 @@ interface ContextoSolar {
   statusColecoes: StatusColecoes
   sessao: Sessao | null
   login: (
-    usuario: string,
+    email: string,
     senha: string,
-    lembrar?: boolean,
   ) => Promise<{ ok: boolean; mensagem?: string; sessao?: Sessao }>
   logout: () => void
   /** Recarrega a base inteira do PocketBase. */
@@ -426,6 +435,14 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   // se ainda falhar, o usuário traz o texto exato do próximo teste.
   const [errosColecoes, setErrosColecoes] = useState<Partial<Record<ColecaoSecundaria, string>>>({})
   const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao())
+
+  // a sessão vive no authStore do PocketBase: qualquer mudança (login, logout,
+  // authRefresh, expiração no servidor) reflete aqui sem tocar localStorage
+  useEffect(() => {
+    return pb.authStore.onChange(() => {
+      setSessao(lerSessao())
+    })
+  }, [])
   // ids reais do PocketBase por coleção + payload serializado do último estado
   // conhecido: é a diferença contra o rascunho que decide create/update/delete
   const idsConhecidos = useRef<Map<NomeColecao, Set<string>>>(new Map())
@@ -693,46 +710,32 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const login = useCallback<ContextoSolar['login']>(
-    async (usuario, senha, lembrar = false) => {
-      const nome = usuario.trim().toLowerCase()
-      if (!nome || !senha) return { ok: false, mensagem: 'Informe usuário e senha.' }
-      let nova: Sessao | null = null
-      if (nome === CREDENCIAIS_ADMIN.usuario && senha === CREDENCIAIS_ADMIN.senha) {
-        nova = {
-          perfil: 'admin',
-          usuarioId: 'admin',
-          nome: 'Administrador',
-          expiraEm: Date.now() + DURACAO_SESSAO,
-        }
-      } else {
-        const vendedor = banco.vendedores.find(
-          (v) => v.ativo && v.usuario.trim().toLowerCase() === nome,
-        )
-        // o banco guarda o hash fnv1a (hashSenha) — compara hash com hash
-        if (vendedor && vendedor.senhaHash === hashSenha(senha)) {
-          nova = {
-            perfil: 'vendedor',
-            usuarioId: vendedor.id,
-            nome: vendedor.nome,
-            expiraEm: Date.now() + DURACAO_SESSAO,
-          }
-        }
+  const login = useCallback<ContextoSolar['login']>(async (usuario, senha) => {
+    const email = usuario.trim().toLowerCase()
+    if (!email || !senha) return { ok: false, mensagem: 'Informe e-mail e senha.' }
+    // login real no PocketBase: o que o usuário digita é o E-MAIL do registro
+    // em users (sem lookup/resolução em vendedores). O authStore guarda o
+    // token — o onChange acima atualiza o estado da sessão.
+    try {
+      await pb.collection('users').authWithPassword(email, senha)
+    } catch (erroAuth) {
+      return {
+        ok: false,
+        mensagem: `E-mail ou senha inválidos — ${getErrorMessage(erroAuth)}`,
       }
-      if (!nova) return { ok: false, mensagem: 'Usuário ou senha inválidos, ou vendedor inativo.' }
-      const storage = lembrar ? localStorage : sessionStorage
-      storage.setItem(CHAVE_SESSAO, JSON.stringify(nova))
-      const outro = lembrar ? sessionStorage : localStorage
-      outro.removeItem(CHAVE_SESSAO)
-      setSessao(nova)
-      return { ok: true, sessao: nova }
-    },
-    [banco.vendedores],
-  )
+    }
+    const nova = lerSessao()
+    if (!nova) {
+      // registro com role vazio (usuário antigo) — não há painel para ele
+      pb.authStore.clear()
+      return { ok: false, mensagem: 'Este usuário não tem perfil de acesso ao portal.' }
+    }
+    setSessao(nova)
+    return { ok: true, sessao: nova }
+  }, [])
 
   const logout = useCallback(() => {
-    localStorage.removeItem(CHAVE_SESSAO)
-    sessionStorage.removeItem(CHAVE_SESSAO)
+    pb.authStore.clear()
     setSessao(null)
   }, [])
 

@@ -9,7 +9,6 @@ export default function LoginPage() {
   const [usuario, setUsuario] = useState('')
   const [senha, setSenha] = useState('')
   const [mostrar, setMostrar] = useState(false)
-  const [lembrar, setLembrar] = useState(false)
   const [erro, setErro] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
@@ -21,7 +20,7 @@ export default function LoginPage() {
 
   const entrar = async (evento: React.FormEvent) => {
     evento.preventDefault()
-    const resultado = await login(usuario, senha, lembrar)
+    const resultado = await login(usuario, senha)
     if (!resultado.ok) return setErro(resultado.mensagem)
     const padrao = resultado.sessao?.perfil === 'admin' ? '/admin' : '/vendedor'
     navigate(estado?.destino ?? padrao, { replace: true })
@@ -54,7 +53,7 @@ export default function LoginPage() {
         </div>
         <div className="relative flex items-center gap-3 text-sm text-slate-300">
           <ShieldCheck className="h-5 w-5 text-orange-400" />
-          Sessão protegida com expiração automática em 8 horas.
+          Sessão protegida por token no PocketBase.
         </div>
       </section>
       <main className="flex items-center justify-center px-4 py-10 sm:px-8">
@@ -68,7 +67,7 @@ export default function LoginPage() {
             </p>
             <h2 className="mt-2 text-3xl font-bold text-brand">Bem-vindo ao Portal Solar</h2>
             <p className="mt-2 text-sm text-slate-500">
-              Entre com suas credenciais de administrador ou vendedor.
+              Entre com o e-mail e a senha do seu usuário.
             </p>
           </div>
           {estado?.mensagem && (
@@ -86,16 +85,17 @@ export default function LoginPage() {
           )}
           <form onSubmit={entrar} className="mt-7 space-y-5">
             <label className="block text-sm font-semibold">
-              Usuário
+              E-mail
               <div className="relative mt-2">
                 <UserRound className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
                 <input
                   value={usuario}
                   onChange={(e) => setUsuario(e.target.value)}
-                  autoComplete="username"
+                  type="email"
+                  autoComplete="email"
                   required
                   className="h-12 w-full rounded-lg border pl-11 pr-3 font-normal"
-                  placeholder="Digite seu usuário"
+                  placeholder="Digite seu e-mail"
                 />
               </div>
             </label>
@@ -125,8 +125,8 @@ export default function LoginPage() {
             <label className="flex items-center gap-2 text-sm text-slate-600">
               <input
                 type="checkbox"
-                checked={lembrar}
-                onChange={(e) => setLembrar(e.target.checked)}
+                checked
+                disabled
                 className="h-4 w-4 accent-[var(--brand-accent)]"
               />
               Manter sessão neste dispositivo

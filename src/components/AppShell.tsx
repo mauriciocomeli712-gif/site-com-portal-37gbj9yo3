@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   Archive,
@@ -81,16 +81,10 @@ export function AppShell() {
   const navigate = useNavigate()
   const [aberto, setAberto] = useState(false)
   const [recolhido, setRecolhido] = useState(false)
-  const [agora, setAgora] = useState(Date.now())
   // painel aberto: todas as coleções que as telas de admin/vendedor consultam
   // chegam SOB DEMANDA (uma chamada só; cada rota usa o que precisa)
   useColecoes(SECUNDARIAS_DO_PAINEL)
   const links = sessao?.perfil === 'admin' ? adminLinks : vendedorLinks
-
-  useEffect(() => {
-    const intervalo = window.setInterval(() => setAgora(Date.now()), 30000)
-    return () => window.clearInterval(intervalo)
-  }, [])
 
   const sair = () => {
     logout()
@@ -149,7 +143,7 @@ export function AppShell() {
         </div>
       </>
     ),
-    [links, recolhido, sessao?.perfil],
+    [links, recolhido, sessao?.perfil, sair],
   )
 
   return (
@@ -204,9 +198,7 @@ export function AppShell() {
               <p className="max-w-48 truncate text-sm font-semibold text-slate-700">
                 {sessao?.nome}
               </p>
-              <p className="text-[11px] text-slate-400">
-                Sessão: {formatarRestante((sessao?.expiraEm ?? 0) - agora)}
-              </p>
+              <p className="text-[11px] text-slate-400">Sessão PocketBase ativa</p>
             </div>
             <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold uppercase text-blue-700">
               {sessao?.perfil}

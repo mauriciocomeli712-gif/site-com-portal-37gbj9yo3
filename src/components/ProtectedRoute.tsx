@@ -5,7 +5,7 @@ import type { Perfil } from '@/types'
 export function ProtectedRoute({ perfil }: { perfil: Perfil }) {
   const { sessao } = useSolar()
   const location = useLocation()
-  if (!sessao || sessao.expiraEm <= Date.now())
+  if (!sessao)
     return (
       <Navigate
         to="/login"
