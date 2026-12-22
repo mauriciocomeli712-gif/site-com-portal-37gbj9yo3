@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import pb from '@/lib/pocketbase/client'
-import { garantirAuthPb } from '@/lib/pocketbase/auth'
+
 import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import {
   agrupaOpcoes,
@@ -259,9 +259,8 @@ export default function AdminProductsPage() {
       : await checarProdutoDuplicado(produto.codigo, produto.id || undefined)
     if (duplicado) return alert(`Já existe um produto com o código ${produto.codigo}.`)
     try {
-      // toda gravação exige sessão PocketBase (regras @request.auth.id != ''):
-      // sem isso o PATCH anônimo em registro existente devolve 404
-      await garantirAuthPb()
+      // toda gravação exige sessão PocketBase (regras @request.auth.id != '');
+      // a sessão do pb.authStore (login) é a fonte — sem retry por sessão
       const carga = {
         codigo: produto.codigo,
         descricao: produto.descricao,
@@ -308,8 +307,7 @@ export default function AdminProductsPage() {
   // tela) e registra a alteração na coleção historicoCustos; se o custo do
   // banco já for igual ao novo, o próprio registrador não grava nada.
   const salvarCusto = async (alvo: Produto, custo: number) => {
-    // sessão PocketBase antes do PATCH (PATCH anônimo em registro existente devolve 404)
-    await garantirAuthPb()
+    // sessão PocketBase (pb.authStore do login) antes do PATCH
     const anterior = await custoAtualDoProduto(alvo.id)
     await pb.collection('produtos').update(alvo.id, { custo })
     try {
@@ -323,20 +321,9 @@ export default function AdminProductsPage() {
   const excluir = async (alvo: Produto) => {
     if (!window.confirm(`Excluir definitivamente o produto ${alvo.codigo}?`)) return
     try {
-      // sessão PocketBase antes do delete (DELETE anônimo devolve 404) e, se o
-      // token morreu entre a checagem e a chamada, renova e tenta DE NOVO —
-      // "The requested resource wasn't found" em registro existente é 99% sessão
-      await garantirAuthPb()
-      try {
-        await pb.collection('produtos').delete(alvo.id)
-      } catch (primeiro) {
-        const status = (primeiro as { status?: number }).status
-        if (status !== 404) throw primeiro
-        // 404 pode ser registro inexistente ou regra negada: garantirAuthPb só
-        // valida/renova a sessão (não desloga em 404) e repete a exclusão do MESMO id
-        await garantirAuthPb()
-        await pb.collection('produtos').delete(alvo.id)
-      }
+      // 404 é erro DEFINITIVO (registro inexistente): avisa o usuário e NUNCA
+      // toca na sessão — nem retenta, nem desloga (401/403 é que deslogam)
+      await pb.collection('produtos').delete(alvo.id)
       recarregar()
     } catch (erro) {
       alert(
@@ -527,7 +514,6 @@ export default function AdminProductsPage() {
     // grava direto no PocketBase, em lotes paralelos, e conta o que de fato gravou:
     // relatório só mostra criados/atualizados confirmados; falha vira linha de erro.
     // (antes passava por atualizarBanco/sincronizar, que engolia falhas e reportava tudo)
-    await garantirAuthPb()
     const cargaDe = (item: Produto) => ({
       codigo: item.codigo,
       descricao: item.descricao,

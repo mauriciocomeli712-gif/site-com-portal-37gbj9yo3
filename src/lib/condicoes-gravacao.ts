@@ -1,5 +1,4 @@
 import pb from '@/lib/pocketbase/client'
-import { garantirAuthPb, MENSAGEM_SESSAO_EXPIRADA } from '@/lib/pocketbase/auth'
 import { ehErroSessao, ehRateLimit } from '@/lib/custos-gravacao'
 import type { CondicaoPagamento } from '@/types'
 
@@ -7,8 +6,7 @@ import type { CondicaoPagamento } from '@/types'
  * Gravação em massa de CONDIÇÕES DE PAGAMENTO vinda da importação CSV —
  * espelha o mecanismo do importador de custos (custos-gravacao.ts): fila leve
  * (2 gravações por vez + pausa curta), retentativa exponencial em 429 ("Too
- * Many Requests") e reautenticação de serviço quando o PocketBase recusa a
- * sessão. Create quando a condição é nova; update dos campos trazidos pela
+ * Many Requests"), confiando na sessão do pb.authStore. Create quando a condição é nova; update dos campos trazidos pela
  * planilha (prazo, acréscimo, modo, situação) quando o nome já existe — nunca
  * duplica. Campos fora da planilha (parcelas, desconto, observações) são
  * preservados no update.
@@ -48,14 +46,6 @@ const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolv
 const mensagemDoErro = (erro: unknown): string =>
   erro instanceof Error && erro.message ? erro.message : 'falha ao gravar'
 
-/** Recusa forte de autenticação (sem contar 404, que pode ser registro inexistente). */
-const ehRecusaDeSessao = (erro: unknown): boolean => {
-  const status = (erro as { status?: number } | null)?.status
-  if (status === 401 || status === 403) return true
-  const mensagem = erro instanceof Error ? erro.message : String(erro ?? '')
-  return /failed to authenticate|unauthori[sz]ed|not authorized|requires valid/i.test(mensagem)
-}
-
 /** Campos que a planilha traz — o update só toca neles (nunca no nome/chave). */
 const payloadPlanilha = (item: CondicaoGravavel) => ({
   prazoDias: item.prazoDias,
@@ -69,12 +59,8 @@ const gravarUm = async <T extends CondicaoGravavel>(
   item: T,
 ): Promise<{ ok: boolean; erro?: unknown }> => {
   let ultimo: unknown
-  let reautenticou = false
   for (let tentativa = 1; tentativa <= TENTATIVAS_MAX; tentativa += 1) {
     try {
-      // sessão antes de cada escrita (PATCH/POST anônimos falham — regras
-      // @request.auth.id != ''); se recusar, o catch reautentica uma vez
-      await garantirAuthPb()
       if (item.idBanco) {
         await pb.collection('condicoesPagamento').update(item.idBanco, payloadPlanilha(item))
       } else {
@@ -87,27 +73,9 @@ const gravarUm = async <T extends CondicaoGravavel>(
       return { ok: true }
     } catch (erro) {
       ultimo = erro
-      // sessão já reportada como expirada: não há o que retentar
-      if (mensagemDoErro(erro) === MENSAGEM_SESSAO_EXPIRADA) break
-      if (ehErroSessao(erro)) {
-        if (reautenticou) {
-          // a sessão nova também foi recusada: mensagem clara ao usuário
-          if (!ehRecusaDeSessao(erro)) break
-          ultimo = new Error(MENSAGEM_SESSAO_EXPIRADA)
-          break
-        }
-        reautenticou = true
-        try {
-          // valida/renova a sessão atual; 401/403 limpa o store e lança a mensagem
-          // de sessão expirada; falha de rede é re-lançada sem derrubar a sessão
-          await garantirAuthPb()
-        } catch (erroSessao) {
-          ultimo = erroSessao
-          break
-        }
-        continue
-      }
-      if (!ehRateLimit(erro) || tentativa === TENTATIVAS_MAX) break
+      // erro de sessão (401/403) é definitivo: propaga o erro original, sem
+      // tocar na sessão; 429 retenta com backoff; o resto é definitivo também
+      if (ehErroSessao(erro) || !ehRateLimit(erro) || tentativa === TENTATIVAS_MAX) break
       await esperar(1000 * 2 ** (tentativa - 1))
     }
   }

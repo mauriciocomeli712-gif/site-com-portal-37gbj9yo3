@@ -8,7 +8,7 @@ import { StatusBadge, TipoBadge } from '@/components/StatusBadge'
 import { dataBR, downloadTexto, escapaCsv, moeda, normaliza } from '@/lib/format'
 import { baixarPdfDocumento } from '@/lib/pdf-documento'
 import pb from '@/lib/pocketbase/client'
-import { garantirAuthPb } from '@/lib/pocketbase/auth'
+
 import { useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
 import type { StatusDocumento, TipoDocumento } from '@/types'
@@ -59,20 +59,9 @@ export default function AdminDocumentsPage() {
       return
     setExcluindoId(doc.id)
     try {
-      // sessão PocketBase antes do delete (DELETE anônimo devolve 404) e, se o
-      // token morreu entre a checagem e a chamada, renova e tenta DE NOVO —
-      // "The requested resource wasn't found" em registro existente é 99% sessão
-      await garantirAuthPb()
-      try {
-        await pb.collection('documentos').delete(doc.id)
-      } catch (primeiro) {
-        const status = (primeiro as { status?: number }).status
-        if (status !== 404) throw primeiro
-        // 404 pode ser registro inexistente ou regra negada: garantirAuthPb só
-        // valida/renova a sessão (não desloga em 404) e repete a exclusão do MESMO id
-        await garantirAuthPb()
-        await pb.collection('documentos').delete(doc.id)
-      }
+      // 404 é erro DEFINITIVO (registro inexistente): avisa o usuário e NUNCA
+      // toca na sessão — nem retenta, nem desloga (401/403 é que deslogam)
+      await pb.collection('documentos').delete(doc.id)
       recarregar()
     } catch (erro) {
       alert(

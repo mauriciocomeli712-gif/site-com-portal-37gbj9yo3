@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, X } from 'lucide-react'
-import { garantirAuthPb, MENSAGEM_SESSAO_EXPIRADA } from '@/lib/pocketbase/auth'
+
 import {
   gravarCondicoes,
   rotuloModoPlanilha,
@@ -311,15 +311,12 @@ export default function ModalImportarCondicoes({
     return gravarCondicoes(itens, (feitos, total) => setProgresso({ feitos, total }))
   }
 
-  /** Executa: create/update por nome via fila, com sessão de serviço. */
+  /** Executa: create/update por nome via fila, com a sessão do pb.authStore. */
   const executar = async () => {
     if (!analise || executandoRef.current || analise.linhas.length === 0) return
     executandoRef.current = true
     setErro('')
     try {
-      // sessão PocketBase antes da primeira escrita (anônima devolve 404) —
-      // a fila também revalida/renova antes de cada gravação (ver condicoes-gravacao)
-      await garantirAuthPb()
       const resultado = await gravar(analise.linhas)
       if (resultado.criadas.length + resultado.atualizadas.length > 0) onImportado()
       setRelatorio({
@@ -335,7 +332,7 @@ export default function ModalImportarCondicoes({
       setEtapa('resultado')
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'erro desconhecido'
-      setErro(msg === MENSAGEM_SESSAO_EXPIRADA ? msg : `Falha na importação: ${msg}`)
+      setErro(`Falha na importação: ${msg}`)
       setEtapa('confirmar')
     } finally {
       executandoRef.current = false
@@ -348,7 +345,6 @@ export default function ModalImportarCondicoes({
     executandoRef.current = true
     setErro('')
     try {
-      await garantirAuthPb()
       const reenviadas = new Set(relatorio.reprocessar.map((item) => item.linha))
       const resultado = await gravar(relatorio.reprocessar)
       if (resultado.criadas.length + resultado.atualizadas.length > 0) onImportado()
@@ -368,7 +364,7 @@ export default function ModalImportarCondicoes({
       setEtapa('resultado')
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'erro desconhecido'
-      setErro(msg === MENSAGEM_SESSAO_EXPIRADA ? msg : `Falha ao tentar novamente: ${msg}`)
+      setErro(`Falha ao tentar novamente: ${msg}`)
       setEtapa('resultado')
     } finally {
       executandoRef.current = false

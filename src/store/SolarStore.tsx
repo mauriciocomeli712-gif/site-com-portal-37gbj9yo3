@@ -21,7 +21,6 @@ import { lerCacheBanco, salvarCacheBanco } from '@/store/cache-banco'
 import { agendarEscritaCache } from '@/store/cache-escrita'
 import { chaveCodigo, ehViolacaoCodigoUnico, produtosPorCodigo } from '@/lib/duplicidade'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
-import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { moeda } from '@/lib/format'
 import {
   montarMensagemAprovacao,
@@ -774,7 +773,6 @@ export function SolarProvider({ children }: { children: ReactNode }) {
    */
   const sincronizar = useCallback(async (rascunho: SolarDatabase, origem: SolarDatabase) => {
     // toda gravação exige sessão PocketBase (regras @request.auth.id != '')
-    await garantirAuthPb()
     for (const { colecao, campo } of COLECOES) {
       const atuais = ((rascunho as unknown as Record<string, Registro[]>)[campo] ??
         []) as Registro[]
@@ -870,17 +868,8 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         } catch (e) {
           const status = (e as { status?: number }).status
           if (status !== 404) throw e
-          // 404 pode ser registro já removido (ok, só tira do índice local) ou
-          // escrita negada por regra. garantirAuthPb só valida/renova a sessão
-          // (401/403 é que desloga); um 404 nunca limpa a sessão. Repete o
-          // delete uma vez antes de aceitar o 404 como "já foi embora".
-          await garantirAuthPb()
-          try {
-            await pb.collection(colecao).delete(id)
-          } catch (e2) {
-            const status2 = (e2 as { status?: number }).status
-            if (status2 !== 404) throw e2
-          }
+          // 404 é definitivo: registro já removido (ok, só tira do índice
+          // local) — NUNCA toca na sessão nem retenta; 401/403 propaga.
         }
         conhecidos.delete(id)
         payloadsAnteriores.delete(id)
@@ -1289,7 +1278,6 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   /** Upload nativo do PocketBase: FormData no campo file; null limpa o arquivo. */
   const salvarLogo = useCallback<ContextoSolar['salvarLogo']>(
     async (arquivo) => {
-      await garantirAuthPb()
       if (!configIdRef.current) {
         // registro de configurações ausente: cria o singleton com os valores
         // carregados (padrão) em vez de lançar erro
@@ -1312,7 +1300,6 @@ export function SolarProvider({ children }: { children: ReactNode }) {
 
   const salvarImagemGrupo = useCallback<ContextoSolar['salvarImagemGrupo']>(
     async (grupoId, arquivo) => {
-      await garantirAuthPb()
       if (arquivo) {
         const form = new FormData()
         form.append('imagem', arquivo)
@@ -1328,7 +1315,6 @@ export function SolarProvider({ children }: { children: ReactNode }) {
   /** Upload nativo do PocketBase: FormData no campo file `imagemArquivo`; null limpa. */
   const salvarImagemProduto = useCallback<ContextoSolar['salvarImagemProduto']>(
     async (produtoId, arquivo) => {
-      await garantirAuthPb()
       if (arquivo) {
         const form = new FormData()
         form.append('imagemArquivo', arquivo)

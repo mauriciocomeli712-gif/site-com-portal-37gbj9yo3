@@ -3,7 +3,6 @@ import { KeyRound, Plus, Save, UserCog } from 'lucide-react'
 import { AdminPage } from '@/components/AdminPage'
 import { ErroTela } from '@/components/ErroTela'
 import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
-import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { dataHoraBR } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
@@ -16,8 +15,8 @@ import type { Vendedor } from '@/types'
  * telas admin, aqui NÃO passa pelo atualizarBanco/SolarStore: a coleção users
  * é auth do PocketBase (create exige setEmail/setPassword, que a API REST não
  * recebe como campo de texto) e não faz parte do rascunho do banco — as
- * chamadas vão DIRETO ao PocketBase com a sessão do pb.authStore (garantirAuthPb
- * resolve o token; a escrita usa o usuário logado).
+ * chamadas vão DIRETO ao PocketBase com a sessão do pb.authStore (login real;
+ * a escrita usa o usuário logado).
  */
 
 interface UsuarioPb {
@@ -64,7 +63,6 @@ export default function AdminUsersPage() {
     setCarregando(true)
     setFalhaLista(null)
     try {
-      await garantirAuthPb()
       // listRule da coleção users é "id = @request.auth.id": com a SESSÃO DO
       // PRÓPRIO admin logado ela ainda devolve só 1 registro — por isso a
       // leitura pede a sessão de serviço (mesma rota que as outras telas usam
@@ -126,7 +124,6 @@ export default function AdminUsersPage() {
       return setFalha('Já existe um usuário com este e-mail.')
     setOcupado(true)
     try {
-      await garantirAuthPb()
       // criação em coleção auth: email e password vão no corpo (a API REST do
       // PocketBase aceita assim — equivalente a setEmail/setPassword)
       await pb.send('/api/collections/users/records', {
@@ -156,15 +153,11 @@ export default function AdminUsersPage() {
     if (senha !== confirmacao) return setFalha('A senha e a confirmação não conferem.')
     setOcupado(true)
     try {
-      await garantirAuthPb()
       // redefinição de senha de OUTRO usuário pela API REST precisa de
       // superuser — pela sessão de admin normal o PocketBase devolve 403
-      // ("Only superusers can change password of other users"). O caminho
-      // disponível no app é o hook de serviço: nenhuma tela admin grava em
-      // users direto hoje, então a redefinição usa a MESMA sessão de serviço
-      // que o resto do app usa para gravar (token do service-token), via
-      // PATCH no registro (o campo password aceito no PATCH de auth requer
-      // superuser; pela sessão de serviço é equivalente).
+      // ("Only superusers can change password of other users"). A sessão do
+      // pb.authStore (admin logado) é a fonte; se a regra update da coleção
+      // recusar, o erro aparece na tela (não há retry por sessão).
       await pb.send(`/api/collections/users/records/${alvo.id}`, {
         method: 'PATCH',
         body: { password: senha, passwordConfirm: senha },

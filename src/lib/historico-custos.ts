@@ -1,5 +1,4 @@
 import pb from '@/lib/pocketbase/client'
-import { garantirAuthPb } from '@/lib/pocketbase/auth'
 
 /**
  * Histórico de alterações de custo (coleção historicoCustos, migration 0009).
@@ -7,8 +6,8 @@ import { garantirAuthPb } from '@/lib/pocketbase/auth'
  * produto que nunca teve custo), custoNovo, dataAlteracao.
  *
  * Regras da coleção: `@request.auth.id != ''` (igual às outras) — toda escrita
- * e toda LEITURA (listarHistoricoCusto) passa por garantirAuthPb() primeiro,
- * mesmo padrão das outras gravações. Sem sessão, a leitura anônima não dá
+ * e toda LEITURA (listarHistoricoCusto) usa a sessão do pb.authStore (o
+ * chamador garante o login). Sem sessão, a leitura anônima não dá
  * 403 — dá 200 com lista vazia (mesmo bug da área restrita, v0.0.112).
  */
 
@@ -46,7 +45,6 @@ export const registrarHistoricoCusto = async (
   novo: number,
 ): Promise<void> => {
   if (anterior !== null && Math.abs(anterior - novo) < 0.005) return
-  await garantirAuthPb()
   await pb.collection('historicoCustos').create({
     produto: produtoId,
     codigo,
@@ -60,8 +58,6 @@ export const registrarHistoricoCusto = async (
 export const listarHistoricoCusto = async (
   produtoId: string,
 ): Promise<RegistroHistoricoCusto[]> => {
-  // leitura protegida: sem sessão, 200 com zero registros (v0.0.112)
-  await garantirAuthPb()
   const acumulado: RegistroHistoricoCusto[] = []
   for (let pagina = 1; ; pagina += 1) {
     const resultado = await pb.collection('historicoCustos').getList(pagina, 200, {

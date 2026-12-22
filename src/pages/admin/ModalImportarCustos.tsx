@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, X } from 'lucide-react'
-import { garantirAuthPb, MENSAGEM_SESSAO_EXPIRADA } from '@/lib/pocketbase/auth'
 import { listarTudo, mapearProduto } from '@/lib/pb-data'
 import { normaliza } from '@/lib/format'
 import { gravarCustos } from '@/lib/custos-gravacao'
@@ -11,7 +10,7 @@ import { Label } from '@/components/ui/label'
 /**
  * Importação em massa de CUSTOS por código do produto (CSV, separador ; ou ,
  * com cabeçalho flexível). Atualiza SOMENTE o campo custo via PATCH direto no
- * PocketBase — mesmo caminho do salvarCusto (garantirAuthPb antes, payload de
+ * PocketBase — mesmo caminho do salvarCusto (payload de
  * um campo): nunca cria produto nem toca nome/código/preço/grupos/ativo.
  */
 
@@ -300,8 +299,6 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
     executandoRef.current = true
     setErro('')
     try {
-      // sessão PocketBase antes do PATCH (PATCH anônimo devolve 404)
-      await garantirAuthPb()
       const resultado = await gravar(analise.encontradas)
       if (resultado.atualizados.length > 0) onImportado()
       setRelatorio({
@@ -317,7 +314,7 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
       setEtapa('resultado')
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'erro desconhecido'
-      setErro(msg === MENSAGEM_SESSAO_EXPIRADA ? msg : `Falha na importação: ${msg}`)
+      setErro(`Falha na importação: ${msg}`)
       setEtapa('confirmar')
     } finally {
       executandoRef.current = false
@@ -330,7 +327,6 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
     executandoRef.current = true
     setErro('')
     try {
-      await garantirAuthPb()
       const reenviadas = new Set(relatorio.reprocessar.map((item) => item.linha))
       const resultado = await gravar(relatorio.reprocessar)
       if (resultado.atualizados.length > 0) onImportado()
@@ -349,7 +345,7 @@ export default function ModalImportarCustos({ onImportado, onFechar }: ModalImpo
       setEtapa('resultado')
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'erro desconhecido'
-      setErro(msg === MENSAGEM_SESSAO_EXPIRADA ? msg : `Falha ao tentar novamente: ${msg}`)
+      setErro(`Falha ao tentar novamente: ${msg}`)
       setEtapa('resultado')
     } finally {
       executandoRef.current = false

@@ -1,5 +1,4 @@
 import pb from '@/lib/pocketbase/client'
-import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import type {
   Aviso,
   Cliente,
@@ -135,10 +134,21 @@ const lista = listarTudo
  * mesmo sem sessão — o site público não pode depender da rota de serviço.
  */
 async function garantirLeitura(obrigatorio: boolean): Promise<void> {
+  if (!obrigatorio) return
+  // A sessão vive no pb.authStore (persistida no login). Leituras protegidas
+  // sem sessão devolvem 200 com lista vazia — então, com `obrigatorio`, sem
+  // sessão é erro: propaga estado 'erro' na tela em vez de "zero registros".
+  if (!pb.authStore.isValid) {
+    throw new Error('Sessão expirada — recarregue a página (F5) e faça login novamente.')
+  }
+  // Token presente mas possivelmente vencido: valida/renova (authRefresh).
+  // NUNCA limpa o authStore aqui — só 401/403 propagam como erro de tela.
   try {
-    await garantirAuthPb()
+    await pb.collection('users').authRefresh()
   } catch (e) {
-    if (obrigatorio) throw e
+    throw e instanceof Error && e.message
+      ? e
+      : new Error('Sessão expirada — recarregue a página (F5) e faça login novamente.')
   }
 }
 

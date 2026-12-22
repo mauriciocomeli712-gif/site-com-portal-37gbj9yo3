@@ -4,7 +4,6 @@ import { AdminPage } from '@/components/AdminPage'
 import { ErroTela } from '@/components/ErroTela'
 import { ListaCarregando, ListaErro } from '@/components/EstadoDados'
 import { hashSenha, id, mascaraTelefone, moeda } from '@/lib/format'
-import { garantirAuthPb } from '@/lib/pocketbase/auth'
 import { mensagemErro, useSolar } from '@/store/SolarStore'
 import { useColecoes } from '@/store/use-colecoes'
 import type { Vendedor } from '@/types'
@@ -34,8 +33,8 @@ export default function AdminSellersPage() {
     if (!edicao?.nome || !edicao.usuario || !edicao.email || !edicao.politicaComissaoId)
       return alert('Preencha nome, usuário, e-mail e política.')
     try {
-      // toda gravação exige sessão PocketBase (regras @request.auth.id != '')
-      await garantirAuthPb()
+      // toda gravação exige sessão PocketBase (regras @request.auth.id != '');
+      // a sessão do pb.authStore (login) é a fonte — sem retry por sessão
       await atualizarBanco((r) => {
         const i = r.vendedores.findIndex((v) => v.id === edicao.id)
         if (i >= 0) r.vendedores[i] = edicao
@@ -52,7 +51,6 @@ export default function AdminSellersPage() {
     const senha = window.prompt(`Nova senha para ${v.nome}:`, `Vendas@2025`)
     if (!senha) return
     try {
-      await garantirAuthPb()
       await atualizarBanco((r) => {
         const alvo = r.vendedores.find((x) => x.id === v.id)
         if (alvo) alvo.senhaHash = hashSenha(senha)
@@ -66,7 +64,6 @@ export default function AdminSellersPage() {
   const alternar = async (v: Vendedor) => {
     if (!window.confirm(`${v.ativo ? 'Desativar' : 'Ativar'} ${v.nome}?`)) return
     try {
-      await garantirAuthPb()
       await atualizarBanco((r) => {
         const alvo = r.vendedores.find((x) => x.id === v.id)
         if (alvo) alvo.ativo = !v.ativo
