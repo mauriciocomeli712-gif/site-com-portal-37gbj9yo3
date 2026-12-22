@@ -158,14 +158,16 @@ export default function AdminUsersPage() {
       // ("Only superusers can change password of other users"). A sessão do
       // pb.authStore (admin logado) é a fonte; se a regra update da coleção
       // recusar, o erro aparece na tela (não há retry por sessão).
-      await pb.send(`/api/collections/users/records/${alvo.id}`, {
-        method: 'PATCH',
-        body: { password: senha, passwordConfirm: senha },
+      await pb.send('/backend/v1/solar/redefinir-senha', {
+        method: 'POST',
+        body: { id: alvo.id, senha, confirmacao },
       })
       fechar()
       await listar()
     } catch (e) {
-      setFalha(`Falha ao redefinir a senha de ${alvo.email}: ${getErrorMessage(e)}`)
+      setFalha(
+        `Falha ao redefinir a senha de ${alvo.name || alvo.email || 'usuário'}: ${getErrorMessage(e)}`,
+      )
     } finally {
       setOcupado(false)
     }
