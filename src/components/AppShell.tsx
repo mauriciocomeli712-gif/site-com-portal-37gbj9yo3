@@ -23,6 +23,7 @@ import {
   Settings,
   ShoppingCart,
   Tags,
+  UserCog,
   Users,
   WalletCards,
   X,
@@ -65,6 +66,7 @@ const adminLinks = [
   ['/admin/condicoes', 'Condições', BookOpenCheck],
   ['/admin/documentos', 'Documentos', ClipboardList],
   ['/admin/notificacoes', 'Notificações', BellRing],
+  ['/admin/usuarios', 'Usuários', UserCog],
   ['/admin/configuracoes', 'Configurações', Settings],
   ['/admin/backup', 'Backup', Archive],
 ] as const

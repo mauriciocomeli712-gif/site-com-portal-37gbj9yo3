@@ -28,6 +28,7 @@ import AdminDocumentsPage from '@/pages/admin/AdminDocumentsPage'
 import AdminNotificationsPage from '@/pages/admin/AdminNotificationsPage'
 import AdminSettingsPage from '@/pages/admin/AdminSettingsPage'
 import AdminBackupPage from '@/pages/admin/AdminBackupPage'
+import AdminUsersPage from '@/pages/admin/AdminUsersPage'
 
 export default function App() {
   return (
@@ -95,6 +96,7 @@ export default function App() {
                 <Route path="admin/notificacoes" element={<AdminNotificationsPage />} />
                 <Route path="admin/configuracoes" element={<AdminSettingsPage />} />
                 <Route path="admin/backup" element={<AdminBackupPage />} />
+                <Route path="admin/usuarios" element={<AdminUsersPage />} />
               </Route>
             </Route>
             <Route path="*" element={<NotFound />} />
