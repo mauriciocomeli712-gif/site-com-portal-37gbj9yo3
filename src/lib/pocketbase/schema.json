@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-22T15:14:48.048Z",
+  "generatedAt": "2026-12-22T16:34:57.102Z",
   "collections": [
     {
       "name": "users",
       "type": "auth",
       "apiRules": {
-        "list": "id = @request.auth.id",
-        "view": "id = @request.auth.id",
-        "create": "",
-        "update": "id = @request.auth.id",
-        "delete": "id = @request.auth.id"
+        "list": "@request.auth.role = \"admin\" || id = @request.auth.id",
+        "view": "@request.auth.role = \"admin\" || id = @request.auth.id",
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\" || id = @request.auth.id",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
