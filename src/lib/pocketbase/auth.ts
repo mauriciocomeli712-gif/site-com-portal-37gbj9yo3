@@ -19,9 +19,6 @@ import pb from '@/lib/pocketbase/client'
 
 const CHAVE_TOKEN_PB = 'solar-pb-token'
 
-/** Autenticação em voo: chamadas concorrentes aguardam a mesma promessa. */
-let promessaAuth: Promise<void> | null = null
-
 /**
  * true se o token armazenado ainda vale PARA O SERVIDOR. A validade local
  * (pb.authStore.isValid) só confirma o FORMATO do token: um token expirado/
@@ -74,14 +71,6 @@ function tokenNaoExpirado(): boolean {
 }
 
 /**
- * Garante sessão PocketBase válida antes de qualquer gravação/leitura
- * protegida. Chame nos pontos de escrita (SolarStore.atualizarBanco/
- * sincronizar, uploads, importação CSV) e antes de ler coleção com regra
- * `@request.auth.id != ''`. Barata quando já autenticado (só checagens locais
- * — formato pelo authStore e expiração pelo claim `exp` do JWT).
- */
-
-/**
  * Pede um token de serviço ao servidor. O hook resolve o usuário de serviço
  * internamente (sem senha vinda do cliente) e devolve { token, modelo }.
  */
@@ -99,38 +88,14 @@ async function tokenDeServico(): Promise<{ token: string; modelo: RecordModel }>
 }
 
 export async function garantirAuthPb(): Promise<void> {
-  // token vencido no servidor passa na checagem de formato e a leitura/escrita
-  // seguinte sai anônima (leitura: 200 com zero registros — v0.0.112)
-  if (pb.authStore.isValid && tokenNaoExpirado()) return
-  // dedupe: a fase 2 do boot dispara 9 coleções em POOL de 3 — todas chamam
-  // garantirAuthPb() no mesmo instante. Sem isso, 3 rotas de serviço em
-  // paralelo (e 3 authRefresh): rajada que o rate limit pune com 429 e que
-  // gravava tokens diferentes por cima uns dos outros no authStore. Todas as
-  // chamadas concorrentes aguardam A MESMA promessa.
-  if (!promessaAuth) {
-    promessaAuth = autenticarAgora().finally(() => {
-      promessaAuth = null
-    })
+  if (!pb.authStore.isValid) {
+    throw new Error('Sua sessão expirou. Entre novamente para continuar.')
   }
-  await promessaAuth
-}
-
-async function autenticarAgora(): Promise<void> {
-  if (await tokenValido()) return
   try {
-    const { token, modelo } = await tokenDeServico()
-    pb.authStore.save(token, modelo)
-    localStorage.setItem(CHAVE_TOKEN_PB, JSON.stringify({ token, modelo }))
-    void pb
-      .collection('users')
-      .authRefresh()
-      .catch(() => undefined)
+    await pb.collection('users').authRefresh()
   } catch {
-    // rota de serviço falhou (rede/erro do servidor): descarta o resto da
-    // sessão para não deixar token velho e devolve instrução clara
     pb.authStore.clear()
-    localStorage.removeItem(CHAVE_TOKEN_PB)
-    throw new Error(MENSAGEM_SESSAO_EXPIRADA)
+    throw new Error('Sua sessão expirou. Entre novamente para continuar.')
   }
 }
 
