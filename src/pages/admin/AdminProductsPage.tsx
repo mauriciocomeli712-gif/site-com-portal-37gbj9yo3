@@ -332,9 +332,8 @@ export default function AdminProductsPage() {
       } catch (primeiro) {
         const status = (primeiro as { status?: number }).status
         if (status !== 404) throw primeiro
-        // 404 em registro que a tela acabou de listar pode ser token válido só
-        // no formato: força reautenticação e repete a exclusão do MESMO id
-        pb.authStore.clear()
+        // 404 pode ser registro inexistente ou regra negada: garantirAuthPb só
+        // valida/renova a sessão (não desloga em 404) e repete a exclusão do MESMO id
         await garantirAuthPb()
         await pb.collection('produtos').delete(alvo.id)
       }

@@ -870,11 +870,10 @@ export function SolarProvider({ children }: { children: ReactNode }) {
         } catch (e) {
           const status = (e as { status?: number }).status
           if (status !== 404) throw e
-          // 404 tem duas causas: registro já removido por outro usuário (ok,
-          // só tira do índice local) OU token válido só no formato — a sessão
-          // morreu entre o garantirAuthPb e o delete. Renova e tenta DE NOVO
-          // antes de aceitar o 404 como "já foi embora".
-          pb.authStore.clear()
+          // 404 pode ser registro já removido (ok, só tira do índice local) ou
+          // escrita negada por regra. garantirAuthPb só valida/renova a sessão
+          // (401/403 é que desloga); um 404 nunca limpa a sessão. Repete o
+          // delete uma vez antes de aceitar o 404 como "já foi embora".
           await garantirAuthPb()
           try {
             await pb.collection(colecao).delete(id)

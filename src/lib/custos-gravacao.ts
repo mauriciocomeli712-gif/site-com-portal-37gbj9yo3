@@ -1,5 +1,5 @@
 import pb from '@/lib/pocketbase/client'
-import { garantirAuthPb, MENSAGEM_SESSAO_EXPIRADA, renovarSessaoPb } from '@/lib/pocketbase/auth'
+import { garantirAuthPb, MENSAGEM_SESSAO_EXPIRADA } from '@/lib/pocketbase/auth'
 import { custoAtualDoProduto, registrarHistoricoCusto } from '@/lib/historico-custos'
 
 /**
@@ -109,7 +109,9 @@ const gravarUm = async <T extends CustoGravavel>(
         }
         reautenticou = true
         try {
-          await renovarSessaoPb()
+          // valida/renova a sessão atual; 401/403 limpa o store e lança a mensagem
+          // de sessão expirada; falha de rede é re-lançada sem derrubar a sessão
+          await garantirAuthPb()
         } catch (erroSessao) {
           ultimo = erroSessao
           break
