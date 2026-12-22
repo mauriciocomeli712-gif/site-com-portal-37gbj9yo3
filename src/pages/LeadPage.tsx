@@ -4,14 +4,19 @@ import { CheckCircle2, ChevronRight, MessageSquareText, Send } from 'lucide-reac
 import { mascaraDocumento, mascaraTelefone, somenteDigitos } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
 
+type CamposErro = Partial<Record<'nome' | 'contato' | 'telefone' | 'email', string>>
+
 export default function LeadPage() {
   const { criarLead, banco } = useSolar()
   const [parametros] = useSearchParams()
   const codigoProduto = parametros.get('produto') ?? ''
   const produto = banco.produtos.find((item) => item.codigo === codigoProduto)
   const [sucesso, setSucesso] = useState(false)
+  const [nomeEnviado, setNomeEnviado] = useState('')
+  const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
-  const [formulario, setFormulario] = useState({
+  const [errosCampo, setErrosCampo] = useState<CamposErro>({})
+  const montarFormulario = () => ({
     nome: '',
     empresa: '',
     cnpjCpf: '',
@@ -20,21 +25,50 @@ export default function LeadPage() {
     mensagem: produto ? `Tenho interesse no produto ${produto.codigo} — ${produto.descricao}.` : '',
     produtoCodigo: codigoProduto,
   })
+  const [formulario, setFormulario] = useState(montarFormulario)
   const alterar = (campo: keyof typeof formulario, valor: string) =>
     setFormulario((atual) => ({ ...atual, [campo]: valor }))
-  const enviar = (evento: React.FormEvent) => {
+  const enviar = async (evento: React.FormEvent) => {
     evento.preventDefault()
+    if (enviando) return
     setErro('')
-    const documento = somenteDigitos(formulario.cnpjCpf)
-    if (formulario.nome.trim().length < 3 || formulario.empresa.trim().length < 2)
-      return setErro('Preencha seu nome e a empresa para continuar.')
-    if (![11, 14].includes(documento.length))
-      return setErro('Informe um CPF ou CNPJ válido, com 11 ou 14 dígitos.')
-    if (somenteDigitos(formulario.telefone).length < 10)
-      return setErro('Informe um telefone ou WhatsApp válido.')
-    if (!/^\S+@\S+\.\S+$/.test(formulario.email)) return setErro('Informe um e-mail válido.')
-    criarLead(formulario)
-    setSucesso(true)
+    const nome = formulario.nome.trim()
+    const email = formulario.email.trim()
+    const telefoneDigitos = somenteDigitos(formulario.telefone)
+    const novosErros: CamposErro = {}
+    if (!nome) novosErros.nome = 'Informe seu nome para continuar.'
+    if (!telefoneDigitos && !email) {
+      novosErros.contato = 'Informe um telefone/WhatsApp ou um e-mail para contato.'
+    } else {
+      if (telefoneDigitos && telefoneDigitos.length < 10)
+        novosErros.telefone = 'Informe um telefone ou WhatsApp válido, com DDD.'
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) novosErros.email = 'Informe um e-mail válido.'
+    }
+    setErrosCampo(novosErros)
+    if (Object.keys(novosErros).length > 0) return
+    setEnviando(true)
+    try {
+      await criarLead({
+        nome,
+        empresa: formulario.empresa.trim(),
+        cnpjCpf: formulario.cnpjCpf,
+        telefone: formulario.telefone,
+        email,
+        mensagem: formulario.mensagem,
+        produtoCodigo: formulario.produtoCodigo,
+      })
+      // só chega aqui com a gravação confirmada pelo backend
+      setNomeEnviado(nome)
+      setFormulario(montarFormulario())
+      setErrosCampo({})
+      setSucesso(true)
+    } catch {
+      setErro(
+        'Não foi possível enviar sua solicitação agora. Tente novamente ou fale com a gente pelo WhatsApp.',
+      )
+    } finally {
+      setEnviando(false)
+    }
   }
   if (sucesso)
     return (
@@ -43,8 +77,8 @@ export default function LeadPage() {
           <CheckCircle2 className="mx-auto h-14 w-14 text-green-600" />
           <h1 className="mt-5 text-2xl font-bold text-brand">Solicitação recebida</h1>
           <p className="mt-3 text-slate-600">
-            Obrigado, {formulario.nome}. Seu contato foi registrado e já está visível para nossa
-            equipe comercial.
+            Obrigado, {nomeEnviado}. Seu contato foi registrado e já está visível para nossa equipe
+            comercial.
           </p>
           <Link to="/" className="btn-accent mt-7 inline-flex rounded-lg px-5 py-3 font-bold">
             Voltar para a página inicial
@@ -107,8 +141,15 @@ export default function LeadPage() {
                 value={formulario.nome}
                 onChange={(e) => alterar('nome', e.target.value)}
                 required
-                className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                aria-invalid={errosCampo.nome ? true : undefined}
+                aria-describedby={errosCampo.nome ? 'erro-nome' : undefined}
+                className={`mt-2 h-11 w-full rounded-lg border px-3 font-normal ${errosCampo.nome ? 'border-red-500' : ''}`}
               />
+              {errosCampo.nome && (
+                <span id="erro-nome" className="mt-1 block text-xs font-normal text-red-600">
+                  {errosCampo.nome}
+                </span>
+              )}
             </label>
             <label className="text-sm font-semibold text-slate-700">
               Empresa *
@@ -138,8 +179,26 @@ export default function LeadPage() {
                 onChange={(e) => alterar('telefone', mascaraTelefone(e.target.value))}
                 inputMode="tel"
                 placeholder="(00) 00000-0000"
-                className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                aria-invalid={errosCampo.contato || errosCampo.telefone ? true : undefined}
+                aria-describedby={
+                  errosCampo.contato
+                    ? 'erro-contato'
+                    : errosCampo.telefone
+                      ? 'erro-telefone'
+                      : undefined
+                }
+                className={`mt-2 h-11 w-full rounded-lg border px-3 font-normal ${errosCampo.contato || errosCampo.telefone ? 'border-red-500' : ''}`}
               />
+              {errosCampo.contato && (
+                <span id="erro-contato" className="mt-1 block text-xs font-normal text-red-600">
+                  {errosCampo.contato}
+                </span>
+              )}
+              {errosCampo.telefone && (
+                <span id="erro-telefone" className="mt-1 block text-xs font-normal text-red-600">
+                  {errosCampo.telefone}
+                </span>
+              )}
             </label>
           </div>
           <label className="block text-sm font-semibold text-slate-700">
@@ -149,8 +208,15 @@ export default function LeadPage() {
               onChange={(e) => alterar('email', e.target.value)}
               type="email"
               placeholder="voce@empresa.com.br"
-              className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+              aria-invalid={errosCampo.email ? true : undefined}
+              aria-describedby={errosCampo.email ? 'erro-email' : undefined}
+              className={`mt-2 h-11 w-full rounded-lg border px-3 font-normal ${errosCampo.email ? 'border-red-500' : ''}`}
             />
+            {errosCampo.email && (
+              <span id="erro-email" className="mt-1 block text-xs font-normal text-red-600">
+                {errosCampo.email}
+              </span>
+            )}
           </label>
           {produto && (
             <div className="rounded-lg border bg-slate-50 p-4 text-sm">
@@ -167,9 +233,14 @@ export default function LeadPage() {
               className="mt-2 w-full rounded-lg border p-3 font-normal"
             />
           </label>
-          <button className="btn-accent flex w-full items-center justify-center gap-2 rounded-lg py-3.5 font-bold">
+          <button
+            type="submit"
+            disabled={enviando}
+            aria-busy={enviando}
+            className="btn-accent flex w-full items-center justify-center gap-2 rounded-lg py-3.5 font-bold disabled:cursor-not-allowed disabled:opacity-70"
+          >
             <Send className="h-4 w-4" />
-            Enviar solicitação
+            {enviando ? 'Enviando solicitação…' : 'Enviar solicitação'}
           </button>
           <p className="text-center text-xs text-slate-400">
             Ao enviar, você autoriza o contato da equipe Solar sobre esta solicitação.

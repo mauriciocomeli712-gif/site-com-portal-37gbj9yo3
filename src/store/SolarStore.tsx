@@ -1194,27 +1194,29 @@ export function SolarProvider({ children }: { children: ReactNode }) {
     [atualizarBanco],
   )
 
-  const criarLead = useCallback<ContextoSolar['criarLead']>(
-    async (dados) => {
-      const lead: Lead = {
-        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        data: new Date().toISOString(),
-        status: dados.status ?? 'novo',
-        nome: dados.nome,
-        empresa: dados.empresa,
-        cnpjCpf: dados.cnpjCpf,
-        telefone: dados.telefone,
-        email: dados.email,
-        mensagem: dados.mensagem,
-        produtoCodigo: dados.produtoCodigo,
-      }
-      await atualizarBanco((rascunho) => {
-        rascunho.leads.unshift(lead)
-      })
-      return lead
-    },
-    [atualizarBanco],
-  )
+  const criarLead = useCallback<ContextoSolar['criarLead']>(async (dados) => {
+    // gravação DIRETA na coleção leads (create público, sem sessão): o lead
+    // não passa pelo rascunho/sincronizar, para não ser criado em duplicata
+    const data = new Date().toISOString()
+    const registro = await pb.collection('leads').create({
+      nome: dados.nome,
+      empresa: dados.empresa,
+      cnpjCpf: dados.cnpjCpf,
+      telefone: dados.telefone,
+      email: dados.email,
+      mensagem: dados.mensagem,
+      produtoCodigo: dados.produtoCodigo,
+      status: 'novo',
+      data,
+    })
+    const lead: Lead = {
+      ...dados,
+      id: registro.id,
+      data,
+      status: 'novo',
+    }
+    return lead
+  }, [])
 
   const salvarAviso = useCallback<ContextoSolar['salvarAviso']>(
     async (dados) => {
