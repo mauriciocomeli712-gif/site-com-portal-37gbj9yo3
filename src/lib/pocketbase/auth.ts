@@ -93,9 +93,13 @@ export async function garantirAuthPb(): Promise<void> {
   }
   try {
     await pb.collection('users').authRefresh()
-  } catch {
-    pb.authStore.clear()
-    throw new Error('Sua sessão expirou. Entre novamente para continuar.')
+  } catch (erro) {
+    const status = (erro as { status?: number })?.status
+    if (status === 401 || status === 403) {
+      pb.authStore.clear()
+      throw new Error('Sua sessão expirou. Entre novamente para continuar.')
+    }
+    throw erro
   }
 }
 
