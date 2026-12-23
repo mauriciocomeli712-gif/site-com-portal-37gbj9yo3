@@ -4,7 +4,30 @@ import { CheckCircle2, ChevronRight, MessageSquareText, Send } from 'lucide-reac
 import { mascaraDocumento, mascaraTelefone, somenteDigitos } from '@/lib/format'
 import { useSolar } from '@/store/SolarStore'
 
-type CamposErro = Partial<Record<'nome' | 'contato' | 'telefone' | 'email', string>>
+type CamposErro = Partial<
+  Record<'nome' | 'empresa' | 'cnpjCpf' | 'contato' | 'telefone' | 'email', string>
+>
+
+/** Dígitos verificadores (módulo 11) de CPF (11 dígitos) e CNPJ (14 dígitos). */
+export function cpfCnpjValido(valor: string): boolean {
+  const digitos = somenteDigitos(valor)
+  if (digitos.length !== 11 && digitos.length !== 14) return false
+  const calcular = (base: string, pesos: number[]): number => {
+    const soma = base.split('').reduce((total, digito, i) => total + Number(digito) * pesos[i], 0)
+    const resto = (soma * 10) % 11
+    return resto === 10 ? 0 : resto
+  }
+  if (digitos.length === 11) {
+    const base = digitos.slice(0, 9)
+    const dv1 = calcular(base, [10, 9, 8, 7, 6, 5, 4, 3, 2])
+    const dv2 = calcular(base + dv1, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2])
+    return digitos === base + dv1 + dv2
+  }
+  const base = digitos.slice(0, 12)
+  const dv1 = calcular(base, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+  const dv2 = calcular(base + dv1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+  return digitos === base + dv1 + dv2
+}
 
 export default function LeadPage() {
   const { criarLead, banco } = useSolar()
@@ -37,6 +60,9 @@ export default function LeadPage() {
     const telefoneDigitos = somenteDigitos(formulario.telefone)
     const novosErros: CamposErro = {}
     if (!nome) novosErros.nome = 'Informe seu nome para continuar.'
+    const empresa = formulario.empresa.trim()
+    if (!empresa) novosErros.empresa = 'Informe o nome da empresa.'
+    if (!cpfCnpjValido(formulario.cnpjCpf)) novosErros.cnpjCpf = 'CPF ou CNPJ inválido'
     if (!telefoneDigitos && !email) {
       novosErros.contato = 'Informe um telefone/WhatsApp ou um e-mail para contato.'
     } else {
@@ -157,8 +183,15 @@ export default function LeadPage() {
                 value={formulario.empresa}
                 onChange={(e) => alterar('empresa', e.target.value)}
                 required
-                className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                aria-invalid={errosCampo.empresa ? true : undefined}
+                aria-describedby={errosCampo.empresa ? 'erro-empresa' : undefined}
+                className={`mt-2 h-11 w-full rounded-lg border px-3 font-normal ${errosCampo.empresa ? 'border-red-500' : ''}`}
               />
+              {errosCampo.empresa && (
+                <span id="erro-empresa" className="mt-1 block text-xs font-normal text-red-600">
+                  {errosCampo.empresa}
+                </span>
+              )}
             </label>
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
@@ -169,8 +202,15 @@ export default function LeadPage() {
                 onChange={(e) => alterar('cnpjCpf', mascaraDocumento(e.target.value))}
                 inputMode="numeric"
                 placeholder="00.000.000/0000-00"
-                className="mt-2 h-11 w-full rounded-lg border px-3 font-normal"
+                aria-invalid={errosCampo.cnpjCpf ? true : undefined}
+                aria-describedby={errosCampo.cnpjCpf ? 'erro-cnpjCpf' : undefined}
+                className={`mt-2 h-11 w-full rounded-lg border px-3 font-normal ${errosCampo.cnpjCpf ? 'border-red-500' : ''}`}
               />
+              {errosCampo.cnpjCpf && (
+                <span id="erro-cnpjCpf" className="mt-1 block text-xs font-normal text-red-600">
+                  {errosCampo.cnpjCpf}
+                </span>
+              )}
             </label>
             <label className="text-sm font-semibold text-slate-700">
               Telefone / WhatsApp *
