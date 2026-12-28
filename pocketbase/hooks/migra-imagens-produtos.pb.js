@@ -34,36 +34,6 @@
  * Convenções do JSVM respeitadas: nada de variável top-level visível nos
  * callbacks — todo estado vive dentro da função roteada.
  */
-routerAdd('GET', '/backend/v1/prova-anonimo', (e) => {
-  const resultado = {}
-  // produtos: requisita como um visitante qualquer veria (e.auth vazio aqui,
-  // pois a rota é pública e nada autentica antes)
-  const produtos = $app.findRecordsByFilter('produtos', 'codigo = "4513"', '', 1, 1)
-  if (produtos.length) {
-    const registro = produtos[0]
-    // mesma ocultação do hook ocultar-campos, aplicada à cópia de resposta
-    registro.hide('custo')
-    resultado.produto = {
-      codigo: registro.getString('codigo'),
-      temCusto: registro.get('custo') !== '',
-    }
-  }
-  const configs = $app.findRecordsByFilter('configuracoesSite', '', '', 1, 1)
-  if (configs.length) {
-    const registro = configs[0]
-    registro.hide('margemMinima')
-    registro.hide('pisoNegociacaoPercentual')
-    registro.hide('limiteBonificacao')
-    resultado.configuracoes = {
-      temEmailGestor: registro.getString('emailGestor') !== '',
-      temMargemMinima: registro.get('margemMinima') !== '',
-      temPiso: registro.get('pisoNegociacaoPercentual') !== '',
-      temLimiteBonificacao: registro.get('limiteBonificacao') !== '',
-    }
-  }
-  return e.json(200, resultado)
-})
-
 cronAdd('migraImagensProdutos', '*/30 * * * *', () => {
   const PAUSA_MS = 150
   const RETARDA_MS = 2000
