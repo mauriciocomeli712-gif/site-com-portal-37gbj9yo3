@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T13:52:27.874Z",
+  "generatedAt": "2026-12-28T14:16:41.034Z",
   "collections": [
     {
       "name": "users",
@@ -866,11 +866,11 @@
       "name": "documentos",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.role = \"admin\" || (vendedorId != \"\" && vendedorId = @request.auth.vendedorId)",
+        "view": "@request.auth.role = \"admin\" || (vendedorId != \"\" && vendedorId = @request.auth.vendedorId)",
+        "create": "@request.auth.id != \"\"",
+        "update": "@request.auth.role = \"admin\" || ((vendedorId != \"\" && vendedorId = @request.auth.vendedorId) && (status = \"rascunho\" || status = \"enviado\" || status = \"aguardando_aprovacao\" || status = \"devolvido\" || status = \"cancelado\"))",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -1036,11 +1036,11 @@
       "name": "leads",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.role = \"admin\"",
+        "view": "@request.auth.role = \"admin\"",
         "create": "",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "@request.auth.role = \"admin\"",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
