@@ -49,12 +49,22 @@ export default function LeadPage() {
     produtoCodigo: codigoProduto,
   })
   const [formulario, setFormulario] = useState(montarFormulario)
+  // honeypot anti-spam: campo fora da tela, invisível para humanos — bots de
+  // formulário preenchem tudo. Se vier preenchido, descarta silenciosamente.
+  const [honeypot, setHoneypot] = useState('')
   const alterar = (campo: keyof typeof formulario, valor: string) =>
     setFormulario((atual) => ({ ...atual, [campo]: valor }))
   const enviar = async (evento: React.FormEvent) => {
     evento.preventDefault()
     if (enviando) return
     setErro('')
+    if (honeypot.trim() !== '') {
+      // mensagem IGUAL ao sucesso real; nenhum registro é criado em leads
+      setNomeEnviado(formulario.nome.trim())
+      setFormulario(montarFormulario())
+      setSucesso(true)
+      return
+    }
     const nome = formulario.nome.trim()
     const email = formulario.email.trim()
     const telefoneDigitos = somenteDigitos(formulario.telefone)
@@ -146,6 +156,22 @@ export default function LeadPage() {
           </div>
         </div>
         <form onSubmit={enviar} className="space-y-5 p-6 sm:p-10" noValidate>
+          {/* honeypot: fora da tela (posicionamento absoluto), não display:none */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-[9999px] h-0 w-0 overflow-hidden"
+          >
+            <label htmlFor="website">Website</label>
+            <input
+              id="website"
+              name="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+          </div>
           <div>
             <h2 className="text-xl font-bold text-brand">Seus dados</h2>
             <p className="mt-1 text-sm text-slate-500">

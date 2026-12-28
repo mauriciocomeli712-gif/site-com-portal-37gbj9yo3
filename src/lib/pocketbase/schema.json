@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T12:39:39.971Z",
+  "generatedAt": "2026-12-28T13:52:27.874Z",
   "collections": [
     {
       "name": "users",
@@ -269,9 +269,9 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "create": "@request.auth.id != \"\"",
+        "update": "@request.auth.role = \"admin\" || (@request.auth.role = \"vendedor\" && vendedorPrincipal != \"\" && vendedorPrincipal = @request.auth.vendedorId)",
+        "delete": "@request.auth.role = \"admin\" || (@request.auth.role = \"vendedor\" && vendedorPrincipal != \"\" && vendedorPrincipal = @request.auth.vendedorId)"
       },
       "fields": [
         {
@@ -425,8 +425,8 @@
         "list": "@request.auth.role = \"admin\"",
         "view": "@request.auth.role = \"admin\"",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "@request.auth.role = \"admin\"",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -506,9 +506,9 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\"",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -589,9 +589,9 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\"",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -1121,9 +1121,9 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\" || (@request.auth.id != \"\" && destinatario != \"\" && destinatario = @request.auth.email)",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -1192,9 +1192,9 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\" || (@request.auth.role = \"vendedor\" && vendedorId != \"\" && vendedorId = @request.auth.vendedorId)",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -1332,9 +1332,9 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": null
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\"",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -1390,9 +1390,9 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\"",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
