@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T15:05:30.596Z",
+  "generatedAt": "2026-12-28T12:39:39.971Z",
   "collections": [
     {
       "name": "users",
@@ -422,8 +422,8 @@
       "name": "vendedores",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.role = \"admin\"",
+        "view": "@request.auth.role = \"admin\"",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
         "delete": "@request.auth.id != ''"
@@ -1262,9 +1262,9 @@
       "apiRules": {
         "list": "",
         "view": "",
-        "create": "",
-        "update": "",
-        "delete": ""
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\"",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
